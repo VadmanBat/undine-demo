@@ -19,7 +19,7 @@ if (NOT CMAKE_CXX_COMPILER MATCHES "[Uu][Cc][Rr][Tt]64")
             "CMake preset: debug или release. Сейчас: ${CMAKE_CXX_COMPILER}")
 endif ()
 
-set(UNDINE_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../undine" CACHE PATH "Исходники undine")
+set(UNDINE_ROOT "C:/cpp/projects/static-libs/undine" CACHE PATH "Исходники undine")
 if (NOT EXISTS "${UNDINE_ROOT}/CMakeLists.txt")
     message(FATAL_ERROR "undine не найден: UNDINE_ROOT=${UNDINE_ROOT}")
 endif ()
