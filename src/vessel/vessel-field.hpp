@@ -245,7 +245,7 @@ inline constexpr double SURGE_SECONDS    = 0.80;
 inline constexpr double GRAVITY          = 9.80665;
 inline constexpr double METRE_PER_PIXEL  = 0.0027 / 8.0;
 inline constexpr double PRECURSOR_METRES = 2.0e-6;
-inline constexpr double RIPPLE_SECONDS   = 2.60;
+inline constexpr double RIPPLE_SECONDS   = 5.0;
 
 // Authoring pixels carry the capillary map. Scene scale only enlarges the drawing,
 // so the vessel height in metres is the unscaled length of the current glass.
@@ -285,13 +285,16 @@ inline double terminal_slide(double radius, double density, double viscosity, do
     return (2.0 / 3.0) * density * GRAVITY * radius * film / viscosity;
 }
 
-// Click envelope reaches zero with zero slope, so the surface does not step back to rest.
-inline double ripple_gain(double age) {
-    if (!(age >= 0.0) || age >= RIPPLE_SECONDS) {
+// Vertical wall, contact angle 0. The climb is λ√2 at the glass and the mean is removed,
+// so the filled fraction stays the liquid volume. λ is already capped in authoring pixels.
+inline double meniscus_up(double nx, double length, double lambda) {
+    if (!(lambda > 1.0e-5) || !(length > 1.0e-4)) {
         return 0.0;
     }
-    const double decay = std::exp(-age / 1.05);
-    const double close = 1.0 - smooth_on(age, RIPPLE_SECONDS - 1.00, RIPPLE_SECONDS);
-    return decay * close;
+    const double h0   = lambda * std::sqrt(2.0);
+    const double x    = std::clamp(nx, 0.0, 1.0) * length;
+    const double rise = h0 * (std::exp(-x / lambda) + std::exp(-(length - x) / lambda));
+    const double mean = 2.0 * h0 * lambda / length * (1.0 - std::exp(-length / lambda));
+    return rise - mean;
 }
 }

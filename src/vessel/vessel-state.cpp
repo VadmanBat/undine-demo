@@ -35,8 +35,9 @@ VesselView::Target VesselView::from_single(const undine::State& state) const {
         target.has_liquid     = true;
         target.liquid_density = state.density;
         target.vapor_density  = 0.0;
-        target.viscosity      = state.viscosity;
-        target.tension        = undine::detail::surface_tension(state.temperature);
+        target.viscosity       = state.viscosity;
+        target.vapor_viscosity = 0.0;
+        target.tension         = undine::detail::surface_tension(state.temperature);
     }
     if (state.phase == undine::Phase::Supercritical) {
         target.regime      = Regime::Fluid;
@@ -88,8 +89,9 @@ VesselView::Target VesselView::from_saturation(const undine::Saturation& saturat
     target.has_liquid     = true;
     target.liquid_density = liquid.density;
     target.vapor_density  = vapor.density;
-    target.viscosity      = liquid.viscosity;
-    target.tension        = saturation.surface_tension;
+    target.viscosity       = liquid.viscosity;
+    target.vapor_viscosity = vapor.viscosity;
+    target.tension         = saturation.surface_tension;
     target.bubble_scale   = bubble_radius_scale(saturation.pressure, target.capillary, contrast);
     target.bubble_rate    = bubble_spawn_rate(saturation.pressure, contrast);
     target.opalescence    = contrast < 0.28 ? opalescence_of(saturation.pressure, saturation.temperature,

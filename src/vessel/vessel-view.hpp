@@ -2,6 +2,7 @@
 // Created by Vadim on 07.10.2026.
 
 #include "undine/state.hpp"
+#include "vessel/wave-surface.hpp"
 
 #include <array>
 #include <chrono>
@@ -42,8 +43,9 @@ class VesselView : public QWidget {
         bool has_liquid       = false;
         double liquid_density = 0;
         double vapor_density  = 0;
-        double viscosity      = 0;
-        double tension        = 0;
+        double viscosity       = 0;
+        double vapor_viscosity = 0;
+        double tension         = 0;
         QString caption;
         QColor accent;
     };
@@ -99,8 +101,8 @@ class VesselView : public QWidget {
     double liquid_density_      = 0;
     double vapor_density_       = 0;
     double viscosity_           = 0;
+    double vapor_viscosity_     = 0;
     double tension_             = 0;
-    double wave_                = 0;
     double time_                = 0;
     double spawn_               = 0;
     double tick_veil_           = 0;
@@ -113,6 +115,7 @@ class VesselView : public QWidget {
     std::array<Particle, 18> drops_{};
     std::array<Particle, 24> rain_{};
     std::array<Ripple, 4> ripples_{};
+    vessel::WaveSurface waves_{};
     QString caption_;
     QString pending_caption_;
     QColor accent_;
@@ -121,11 +124,10 @@ class VesselView : public QWidget {
     [[nodiscard]] float unit();
     [[nodiscard]] QRectF shell_rect() const;
     [[nodiscard]] QRectF glass_rect() const;
-    void boil_field(double nx, double height, double& lift, double& slope) const;
-    [[nodiscard]] double ripple_lift(double nx) const;
     // Normalized depth of the interface. 0 is the top of the glass, 1 is the bottom.
-    // surface_rest omits the click wave and the bubble dome, so condensate does not ride them.
+    // surface_rest is the fill plus the static meniscus. Waves are omitted, so condensate does not ride them.
     [[nodiscard]] double surface_rest(double nx, double height) const;
+    [[nodiscard]] double bubble_crown(double nx, double height) const;
     [[nodiscard]] double surface_at(double nx, double height) const;
     [[nodiscard]] double interface_weight() const;
     [[nodiscard]] QPainterPath liquid_column(const QRectF& glass) const;
@@ -137,6 +139,10 @@ class VesselView : public QWidget {
     void birth_bubble(Particle& bubble, const QRectF& glass, bool column);
     void place_drop(Particle& drop, const QRectF& glass, bool high);
     void disturb(float nx, float ny);
+    void prepare_waves(const QRectF& glass);
+    void advance_waves(double dt, const QRectF& glass);
+    void strike(double nx, double speed, double footprint);
+    void bubble_strike(double nx, double radius, double rise);
 
     [[nodiscard]] Target from_single(const undine::State& state) const;
     [[nodiscard]] Target from_saturation(const undine::Saturation& saturation) const;

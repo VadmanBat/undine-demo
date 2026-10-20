@@ -23,7 +23,7 @@ constexpr int LOAD_BUDGET_MS = 180000;
 constexpr int PROBE_PAUSE_MS = 400;
 
 QString model_file_name() {
-    return QStringLiteral("qwen2.5-3b-instruct-q4_k_m.gguf");
+    return QStringLiteral("DeepSeek-R1-Distill-Qwen-7B-Q4_K_M.gguf");
 }
 }
 
@@ -209,7 +209,12 @@ void LlamaSession::spawn(int gpu_layers) {
         QStringLiteral("--no-webui"), QStringLiteral("-np"),
         QStringLiteral("1"),
     };
-    const QString lora = QDir(QString::fromUtf8(UNDINE_DEMO_ROOT)).filePath(QStringLiteral("models/undine-lora.gguf"));
+    const QString root = QString::fromUtf8(UNDINE_DEMO_ROOT);
+    const QString chat_template = QDir(root).filePath(QStringLiteral("data/deepseek-r1-chat.jinja"));
+    if (QFileInfo::exists(chat_template)) {
+        arguments << QStringLiteral("--chat-template-file") << chat_template;
+    }
+    const QString lora = QDir(root).filePath(QStringLiteral("models/undine-lora.gguf"));
     if (QFileInfo::exists(lora)) {
         arguments << QStringLiteral("--lora") << lora;
     }

@@ -34,75 +34,54 @@ QRectF VesselView::glass_rect() const {
     return shell_rect().adjusted(12.0, 12.0, -12.0, -12.0);
 }
 
-void VesselView::boil_field(double nx, double height, double& lift, double& slope) const {
-    lift  = 0.0;
-    slope = 0.0;
-    if (height < 8.0) {
-        return;
-    }
-    const double scale = scene_scale(height);
-    const double skin  = 1.0 - fraction_;
-    for (const Particle& bubble : bubbles_) {
-        if (bubble.life == 0.0f || bubble.fade < 0.05f) {
-            continue;
-        }
-        double presence = 0.0;
-        if (bubble.life < 0.0f) {
-            presence = std::clamp(-double(bubble.life) / 0.22, 0.0, 1.0);
-        }
-        else {
-            const double gap = double(bubble.y) - skin;
-            if (gap >= 0.09) {
-                continue;
-            }
-            presence = 1.0 - std::max(gap, 0.0) / 0.09;
-            presence *= presence;
-        }
-        const double radius = double(bubble.radius) * scale / height;
-        const double spread = std::max(0.028, radius * 3.2);
-        const double dx     = nx - double(bubble.x);
-        const double gauss  = std::exp(-(dx * dx) / (2.0 * spread * spread));
-        const double shiver = bubble.life < 0.0f ? std::sin(-double(bubble.life) * 48.0 + double(bubble.phase))
-                                                 : std::sin(time_ * 6.5 + double(bubble.phase));
-        const double amp    = 0.58 * radius * presence * double(bubble.fade) * (0.78 + 0.22 * shiver);
-        lift += -amp * gauss;
-        slope += amp * dx / (spread * spread) * gauss;
-    }
-    lift  = std::clamp(lift, -0.015, 0.006);
-    slope = std::clamp(slope, -0.55, 0.55);
-}
-
-double VesselView::ripple_lift(double nx) const {
-    double lift = 0.0;
-    for (const Ripple& ripple : ripples_) {
-        if (ripple.age < 0.0f) {
-            continue;
-        }
-        const double dx     = nx - double(ripple.x);
-        const double age    = double(ripple.age);
-        const double spread = 0.05 + 0.20 * age;
-        const double env    = ripple_gain(age) * std::exp(-(dx * dx) / (2.0 * spread * spread));
-        const double phase  = std::fabs(dx) * 36.0 - age * 15.0;
-        lift += double(ripple.amp) * env * std::sin(phase);
-    }
-    return std::clamp(lift, -1.2, 1.2);
-}
-
 double VesselView::surface_rest(double nx, double height) const {
-    const double edge   = nx * 2.0 - 1.0;
-    const double scale  = scene_scale(height);
-    const double bow    = height > 1.0 ? capillary_ * scale / height : 0.0;
-    const double ripple = height > 1.0 ? std::min(wave_, 9.0) * scale / height : 0.0;
-    const double swell  = 0.52 * std::sin(nx * 9.7 + time_ * 2.05) + 0.31 * std::sin(nx * 17.3 - time_ * 1.21 + 1.4) +
-                         0.17 * std::sin(nx * 5.3 + time_ * 0.67 + 2.2);
-    return (1.0 - fraction_) + bow * (1.0 - edge * edge) + ripple * swell;
+    if (!(height > 1.0)) {
+        return 1.0 - fraction_;
+    }
+    const double scale  = std::max(scene_scale(height), 0.1);
+    const double length = glass_rect().width() * METRE_PER_PIXEL / scale;
+    const double lambda = std::max(capillary_, 0.0) * METRE_PER_PIXEL;
+    return (1.0 - fraction_) - meniscus_up(nx, length, lambda) / glass_metres(height);
+}
+
+double VesselView::bubble_crown(double nx, double height) const {
+    if (!(height > 1.0)) {
+        return 0.0;
+    }
+    const QRectF glass = glass_rect();
+    if (glass.width() < 8.0) {
+        return 0.0;
+    }
+    const double scale  = std::max(scene_scale(height), 0.1);
+    const double width  = glass.width() * METRE_PER_PIXEL / scale;
+    const double column = height * METRE_PER_PIXEL / scale;
+    const double x      = std::clamp(nx, 0.0, 1.0) * width;
+    double crown        = 0.0;
+    for (const Particle& bubble : bubbles_) {
+        if (bubble.life <= 0.0f) {
+            continue;
+        }
+        const double radius = double(bubble.radius) * METRE_PER_PIXEL;
+        const double gap    = (double(bubble.y) - surface_rest(bubble.x, height)) * column;
+        const Hump hump     = bubble_hump(radius, gap);
+        if (!(hump.peak > 0.0)) {
+            continue;
+        }
+        const double dx = x - double(bubble.x) * width;
+        if (std::fabs(dx) > 4.0 * hump.foot) {
+            continue;
+        }
+        crown += hump.peak * std::exp(-0.5 * dx * dx / (hump.foot * hump.foot));
+    }
+    return crown;
 }
 
 double VesselView::surface_at(double nx, double height) const {
-    double lift                   = 0.0;
-    [[maybe_unused]] double slope = 0.0;
-    boil_field(nx, height, lift, slope);
-    return surface_rest(nx, height) + 0.032 * ripple_lift(nx) + lift;
+    const double rest = surface_rest(nx, height);
+    if (!(height > 1.0)) {
+        return rest;
+    }
+    return rest - (waves_.elevation(nx) + bubble_crown(nx, height)) / glass_metres(height);
 }
 
 double VesselView::interface_weight() const {

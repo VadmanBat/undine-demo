@@ -76,6 +76,9 @@ add_executable(${PROJECT_NAME}
         src/vessel/vessel-view.cpp
         src/vessel/vessel-view.hpp
         src/vessel/vessel-field.hpp
+        src/vessel/wave-surface.hpp
+        src/vessel/wave-surface.cpp
+        src/vessel/vessel-waves.cpp
         src/vessel/vessel-surface.cpp
         src/vessel/vessel-particles.cpp
         src/vessel/vessel-state.cpp

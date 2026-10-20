@@ -136,6 +136,12 @@ void VesselView::disturb(float nx, float ny) {
     slot->age = 0.0f;
     slot->amp = 1.0f;
 
+    // The press moves the surface at the slowest gravity-capillary speed c_min = sqrt(2 g λ).
+    const double lambda = std::max(capillary_, 0.0) * METRE_PER_PIXEL;
+    if (lambda > 1.0e-5) {
+        strike(nx, -std::sqrt(2.0 * GRAVITY * lambda), lambda);
+    }
+
     const float surface = float(surface_at(nx, glass.height()));
     if (surface > 0.93f) {
         return;

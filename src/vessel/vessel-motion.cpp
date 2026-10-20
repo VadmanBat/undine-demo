@@ -90,15 +90,20 @@ void VesselView::advance_rain(double dt, const QRectF& glass) {
             ++born;
             continue;
         }
-        speck.y += speck.speed * float(dt * (0.90 + 0.35 * std::max(motion_, 0.30)));
+        const double pace = 0.90 + 0.35 * std::max(motion_, 0.30);
+        speck.y += speck.speed * float(dt * pace);
         speck.x += speck.drift * float(dt);
         speck.x              = std::clamp(speck.x, 0.04f, 0.96f);
         const double surface = surface_at(speck.x, glass.height());
         const bool landed    = speck.y >= float(surface) - 0.025f;
-        veil(speck.fade, landed ? 0.0f : 1.0f, dt);
-        if (landed && speck.fade <= 0.04f) {
+        if (landed) {
+            const double speed  = double(speck.speed) * glass_metres(glass.height()) * pace;
+            const double radius = double(sized_drop(std::clamp(speck.radius, 0.0f, 1.0f))) * METRE_PER_PIXEL;
+            strike(speck.x, -2.0 * speed, radius);
             speck.life = 0.0f;
             speck.fade = 0.0f;
+            continue;
         }
+        veil(speck.fade, 1.0f, dt);
     }
 }

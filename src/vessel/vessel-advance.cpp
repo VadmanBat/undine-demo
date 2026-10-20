@@ -59,12 +59,12 @@ void VesselView::advance(double dt) {
         regime_ == Regime::Saturation || regime_ == Regime::Mixture || (surge_ == Surge::BoilOff && fraction_ > 0.03);
     const double mist_target = boiling ? std::clamp(0.42 + 0.58 * std::max(boil_, flash_), 0.0, 1.0) : 0.0;
     track(mist_, mist_target, dt, 0.18);
-    wave_ = (2.3 + 5.0 * boil_ + 7.0 * flash_) * std::clamp(motion_, 0.55, 2.0);
 
     const QRectF glass = glass_rect();
     if (glass.height() < 8.0) {
         return;
     }
+    prepare_waves(glass);
     const bool erupting    = surge_ == Surge::BoilOff && fraction_ > 0.04;
     const double boil_rate = (boil_ * 28.0 + flash_ * 44.0) * std::max(bubble_rate_, flash_ > 0.05 ? 0.55 : 0.0) *
                              std::max(contrast_, flash_ > 0.05 ? 0.35 : 0.0);
@@ -129,6 +129,9 @@ void VesselView::advance(double dt) {
         bubble.y -= bubble.speed * float(dt);
         bubble.x = std::clamp(bubble.x, 0.06f, 0.94f);
         if (bubble.y <= float(surface_at(bubble.x, glass.height()))) {
+            const double radius_m = double(bubble.radius) * METRE_PER_PIXEL;
+            const double rise_m   = double(bubble.speed) * glass_metres(glass.height());
+            bubble_strike(bubble.x, radius_m, rise_m);
             bubble.y    = float(surface_at(bubble.x, glass.height()));
             bubble.life = -0.22f;
         }
@@ -152,6 +155,7 @@ void VesselView::advance(double dt) {
             drop.x           = std::clamp(drop.x, 0.04f, 0.96f);
             const float roof = 0.035f;
             const float room = std::max(0.04f, float(surface) - roof - 0.03f);
+            const float home_before = drop.home;
             if (drop.life > 0.0f) {
                 drop.life -= float(dt * (1.0 + condensing * 4.0));
             }
@@ -161,6 +165,10 @@ void VesselView::advance(double dt) {
                     terminal_slide(double(drop.radius) * METRE_PER_PIXEL, liquid_density_, viscosity_, film);
                 const double span = std::max(0.004, double(room) * glass_metres(glass.height()));
                 drop.home += float(dt * slide / span);
+                if (home_before < 0.98f && drop.home >= 0.98f) {
+                    // A liquid drop carries ρV, twice the bubble's added mass, so the kick is 2u downward.
+                    strike(drop.x, -2.0 * slide, double(drop.radius) * METRE_PER_PIXEL);
+                }
             }
             drop.y            = roof + drop.home * room;
             const bool landed = drop.home >= 0.98f;
@@ -171,6 +179,7 @@ void VesselView::advance(double dt) {
         }
     }
     advance_rain(dt, glass);
+    advance_waves(dt, glass);
 }
 
 void VesselView::tick() {

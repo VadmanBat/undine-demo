@@ -40,8 +40,9 @@ VesselView::Target VesselView::from_quality(double pressure, double quality) con
     target.has_liquid = true;
     target.liquid_density = saturation.liquid.density;
     target.vapor_density  = saturation.vapor.density;
-    target.viscosity      = saturation.liquid.viscosity;
-    target.tension        = saturation.surface_tension;
+    target.viscosity       = saturation.liquid.viscosity;
+    target.vapor_viscosity = saturation.vapor.viscosity;
+    target.tension         = saturation.surface_tension;
     if (vapor_mass <= 0.0) {
         target.regime   = Regime::Liquid;
         target.fraction = 1.0;
@@ -97,8 +98,9 @@ void VesselView::apply_target(const Target& target) {
     if (target.has_liquid) {
         liquid_density_ = target.liquid_density;
         vapor_density_  = target.vapor_density;
-        viscosity_      = target.viscosity;
-        tension_        = target.tension;
+        viscosity_       = target.viscosity;
+        vapor_viscosity_ = target.vapor_viscosity;
+        tension_         = target.tension;
     }
     const bool running = timer_ != nullptr && timer_->isActive();
     if (!running) {
@@ -115,7 +117,6 @@ void VesselView::apply_target(const Target& target) {
         bubble_scale_ = target_bubble_scale_;
         bubble_rate_  = target_bubble_rate_;
         flash_        = 0.0;
-        wave_         = 0.45 + 1.5 * boil_;
         surge_        = Surge::None;
         surge_age_    = 0.0;
         surge_emit_   = false;

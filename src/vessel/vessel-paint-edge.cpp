@@ -24,7 +24,7 @@ void VesselView::draw_surface_light(QPainter& painter, const QRectF& glass, doub
         return;
     }
     constexpr int steps = 28;
-    const double depth  = 0.05 + 0.012 * std::sin(time_ * 1.3);
+    const double depth  = 0.05;
     QPainterPath lip;
     for (int step = 0; step <= steps; ++step) {
         const double nx = double(step) / double(steps);
@@ -110,32 +110,36 @@ void VesselView::draw_glint(QPainter& painter, const QRectF& glass, double prese
 }
 
 void VesselView::draw_ripples(QPainter& painter, const QRectF& glass) const {
-    const double scale = scene_scale(glass.height());
-    const bool shaped  = interface_weight() > 0.45;
+    const double scale  = scene_scale(glass.height());
+    const double lambda = std::max(capillary_, 0.0) * METRE_PER_PIXEL;
+    if (!(lambda > 1.0e-5)) {
+        return;
+    }
+    const bool shaped = interface_weight() > 0.45;
     painter.save();
     if (shaped) {
         painter.setClipPath(liquid_column(glass), Qt::IntersectClip);
     }
     painter.setBrush(Qt::NoBrush);
+    const double rho   = std::max(liquid_density_ + vapor_density_, 1.0);
+    const double gamma = 2.0 * (viscosity_ + vapor_viscosity_) / (rho * lambda * lambda);
+    const double speed = std::sqrt(2.0 * GRAVITY * lambda);
     for (const Ripple& ripple : ripples_) {
         if (ripple.age < 0.0f) {
             continue;
         }
-        const double age  = double(ripple.age);
-        const double fade = ripple_gain(age) * double(ripple.amp);
+        const double age    = double(ripple.age);
+        const double spread = std::sqrt(1.0 + speed * age / lambda);
+        const double fade   = double(ripple.amp) * std::exp(-gamma * age) / spread;
         if (fade < 0.04) {
             continue;
         }
         const double surface = surface_at(ripple.x, glass.height());
         const double ny      = std::max(double(ripple.y), surface + 0.012);
         const QPointF center(glass.left() + double(ripple.x) * glass.width(), glass.top() + ny * glass.height());
-        const double radius = (6.0 + 108.0 * age) * scale;
+        const double radius = (lambda + speed * age) * scale / METRE_PER_PIXEL;
         painter.setPen(QPen(QColor(232, 246, 255, int(168.0 * fade)), std::max(1.15, 1.45 * scale)));
-        painter.drawEllipse(center, radius, radius);
-        if (age > 0.08) {
-            painter.setPen(QPen(QColor(214, 236, 248, int(110.0 * fade)), std::max(1.0, 1.15 * scale)));
-            painter.drawEllipse(center, radius * 0.62, radius * 0.62);
-        }
+        painter.drawEllipse(center, radius, radius * 0.42);
     }
     painter.restore();
 }
