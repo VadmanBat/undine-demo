@@ -6,23 +6,23 @@
 #include <cmath>
 
 namespace vessel {
-inline constexpr int WAVE_MODES     = 32;
-inline constexpr double WAVE_PI     = 3.14159265358979323846;
+inline constexpr int WAVE_MODES      = 32;
+inline constexpr double WAVE_PI      = 3.14159265358979323846;
 inline constexpr double WAVE_GRAVITY = 9.80665;
 // Modes faster than this are critically damped, so a 60 Hz picture does not alias them into a shiver.
 inline constexpr double WAVE_OMEGA_CUT = 2.0 * WAVE_PI * 12.0;
 
 // Closed rectangular basin. Depths are the liquid and vapor columns.
 struct WaveFluid {
-    double liquid            = 0;
-    double vapor             = 0;
-    double liquid_viscosity  = 0;
-    double vapor_viscosity   = 0;
-    double tension           = 0;
-    double depth             = 0;
-    double vapor_depth       = 0;
-    double width             = 0;
-    double glass             = 0;
+    double liquid           = 0;
+    double vapor            = 0;
+    double liquid_viscosity = 0;
+    double vapor_viscosity  = 0;
+    double tension          = 0;
+    double depth            = 0;
+    double vapor_depth      = 0;
+    double width            = 0;
+    double glass            = 0;
 };
 
 // Two finite layers, gravity and surface tension (Lamb). Upper fluid is the vapor column.

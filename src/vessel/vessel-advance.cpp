@@ -152,9 +152,9 @@ void VesselView::advance(double dt) {
             drop.drift           = drop.drift * float(std::exp(-dt * 1.4)) + (unit() - 0.5f) * float(0.05 * dt);
             drop.drift           = std::clamp(drop.drift, -0.03f, 0.03f);
             drop.x += drop.drift * float(dt);
-            drop.x           = std::clamp(drop.x, 0.04f, 0.96f);
-            const float roof = 0.035f;
-            const float room = std::max(0.04f, float(surface) - roof - 0.03f);
+            drop.x                  = std::clamp(drop.x, 0.04f, 0.96f);
+            const float roof        = 0.035f;
+            const float room        = std::max(0.04f, float(surface) - roof - 0.03f);
             const float home_before = drop.home;
             if (drop.life > 0.0f) {
                 drop.life -= float(dt * (1.0 + condensing * 4.0));

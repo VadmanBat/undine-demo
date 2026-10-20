@@ -27,22 +27,22 @@ class VesselView : public QWidget {
     enum class Surge : std::uint8_t { None, BoilOff, Condense };
 
     struct Target {
-        Regime regime         = Regime::Invalid;
-        double fraction       = 0;
-        double contrast       = 0;
-        double haze           = 0;
-        double heat           = 0;
-        double motion         = 0.4;
-        double boil           = 0;
-        double body           = 0;
-        double wall           = 0;
-        double opalescence    = 0;
-        double capillary      = 0;
-        double bubble_scale   = 0;
-        double bubble_rate    = 0;
-        bool has_liquid       = false;
-        double liquid_density = 0;
-        double vapor_density  = 0;
+        Regime regime          = Regime::Invalid;
+        double fraction        = 0;
+        double contrast        = 0;
+        double haze            = 0;
+        double heat            = 0;
+        double motion          = 0.4;
+        double boil            = 0;
+        double body            = 0;
+        double wall            = 0;
+        double opalescence     = 0;
+        double capillary       = 0;
+        double bubble_scale    = 0;
+        double bubble_rate     = 0;
+        bool has_liquid        = false;
+        double liquid_density  = 0;
+        double vapor_density   = 0;
         double viscosity       = 0;
         double vapor_viscosity = 0;
         double tension         = 0;

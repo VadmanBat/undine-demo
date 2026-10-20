@@ -38,8 +38,8 @@ VesselView::Target VesselView::from_quality(double pressure, double quality) con
     target.haze             = clamp01(haze_of(saturation.vapor.density) * (0.84 + 0.32 * vapor_mass));
     target.capillary  = capillary_px(saturation.surface_tension, saturation.liquid.density, saturation.vapor.density);
     target.has_liquid = true;
-    target.liquid_density = saturation.liquid.density;
-    target.vapor_density  = saturation.vapor.density;
+    target.liquid_density  = saturation.liquid.density;
+    target.vapor_density   = saturation.vapor.density;
     target.viscosity       = saturation.liquid.viscosity;
     target.vapor_viscosity = saturation.vapor.viscosity;
     target.tension         = saturation.surface_tension;
@@ -96,8 +96,8 @@ void VesselView::apply_target(const Target& target) {
     target_bubble_scale_  = target.bubble_scale;
     target_bubble_rate_   = target.bubble_rate;
     if (target.has_liquid) {
-        liquid_density_ = target.liquid_density;
-        vapor_density_  = target.vapor_density;
+        liquid_density_  = target.liquid_density;
+        vapor_density_   = target.vapor_density;
         viscosity_       = target.viscosity;
         vapor_viscosity_ = target.vapor_viscosity;
         tension_         = target.tension;

@@ -30,7 +30,7 @@ void oscillate(double& height, double& speed, double omega2, double gamma, doubl
         const double angle   = omega_h * dt;
         const double u       = decay * (u0 * std::cos(angle) + b * std::sin(angle));
         height               = u + drive;
-        speed = -g * u + decay * omega_h * (-u0 * std::sin(angle) + b * std::cos(angle));
+        speed                = -g * u + decay * omega_h * (-u0 * std::sin(angle) + b * std::cos(angle));
     }
     else {
         const double decay = std::exp(-std::max(g, omega) * dt);
@@ -47,7 +47,8 @@ void oscillate(double& height, double& speed, double omega2, double gamma, doubl
 }
 }
 
-void WaveSurface::add_shape(std::array<double, WAVE_MODES>& mode, double x, double peak, double footprint) const noexcept {
+void WaveSurface::add_shape(std::array<double, WAVE_MODES>& mode, double x, double peak,
+                            double footprint) const noexcept {
     if (!(width_ > 1.0e-4) || !(footprint > 1.0e-6) || !std::isfinite(peak) || peak == 0.0) {
         return;
     }

@@ -32,9 +32,9 @@ VesselView::Target VesselView::from_single(const undine::State& state) const {
     target.wall   = wall_of(state.temperature);
     target.motion = motion_of(state.temperature, 0.0, 0.0);
     if (state.phase == undine::Phase::Liquid || state.phase == undine::Phase::Supercritical) {
-        target.has_liquid     = true;
-        target.liquid_density = state.density;
-        target.vapor_density  = 0.0;
+        target.has_liquid      = true;
+        target.liquid_density  = state.density;
+        target.vapor_density   = 0.0;
         target.viscosity       = state.viscosity;
         target.vapor_viscosity = 0.0;
         target.tension         = undine::detail::surface_tension(state.temperature);
@@ -75,30 +75,30 @@ VesselView::Target VesselView::from_saturation(const undine::Saturation& saturat
         target.accent  = accent_of(undine::Phase::OutOfRange);
         return target;
     }
-    const double contrast = contrast_of(liquid.density, vapor.density);
-    target.regime         = Regime::Saturation;
-    target.fraction       = 0.56;
-    target.body           = 0.56;
-    target.contrast       = contrast;
-    target.haze           = haze_of(vapor.density);
-    target.heat           = heat_of(saturation.temperature);
-    target.wall           = wall_of(saturation.temperature);
-    target.motion         = motion_of(saturation.temperature, liquid.density - vapor.density, liquid.viscosity);
-    target.boil           = 0.4 * contrast;
-    target.capillary      = capillary_px(saturation.surface_tension, liquid.density, vapor.density);
-    target.has_liquid     = true;
-    target.liquid_density = liquid.density;
-    target.vapor_density  = vapor.density;
+    const double contrast  = contrast_of(liquid.density, vapor.density);
+    target.regime          = Regime::Saturation;
+    target.fraction        = 0.56;
+    target.body            = 0.56;
+    target.contrast        = contrast;
+    target.haze            = haze_of(vapor.density);
+    target.heat            = heat_of(saturation.temperature);
+    target.wall            = wall_of(saturation.temperature);
+    target.motion          = motion_of(saturation.temperature, liquid.density - vapor.density, liquid.viscosity);
+    target.boil            = 0.4 * contrast;
+    target.capillary       = capillary_px(saturation.surface_tension, liquid.density, vapor.density);
+    target.has_liquid      = true;
+    target.liquid_density  = liquid.density;
+    target.vapor_density   = vapor.density;
     target.viscosity       = liquid.viscosity;
     target.vapor_viscosity = vapor.viscosity;
     target.tension         = saturation.surface_tension;
-    target.bubble_scale   = bubble_radius_scale(saturation.pressure, target.capillary, contrast);
-    target.bubble_rate    = bubble_spawn_rate(saturation.pressure, contrast);
-    target.opalescence    = contrast < 0.28 ? opalescence_of(saturation.pressure, saturation.temperature,
-                                                             0.5 * (liquid.density + vapor.density)) *
+    target.bubble_scale    = bubble_radius_scale(saturation.pressure, target.capillary, contrast);
+    target.bubble_rate     = bubble_spawn_rate(saturation.pressure, contrast);
+    target.opalescence     = contrast < 0.28 ? opalescence_of(saturation.pressure, saturation.temperature,
+                                                              0.5 * (liquid.density + vapor.density)) *
                                                (1.0 - contrast)
-                                            : 0.0;
-    target.accent         = accent_of(undine::Phase::TwoPhase);
-    target.caption        = QStringLiteral("Равновесие · ρж/ρп = %1").arg(ratio_text(liquid.density / vapor.density));
+                                             : 0.0;
+    target.accent          = accent_of(undine::Phase::TwoPhase);
+    target.caption         = QStringLiteral("Равновесие · ρж/ρп = %1").arg(ratio_text(liquid.density / vapor.density));
     return target;
 }
