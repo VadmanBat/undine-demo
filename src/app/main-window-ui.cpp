@@ -2,17 +2,19 @@
 
 #include "app/main-window.hpp"
 
+#include "ai/explain-panel.hpp"
+#include "ai/llama-session.hpp"
 #include "vessel/vessel-view.hpp"
 
 #include <QAbstractItemView>
-#include <QCheckBox>
 #include <QComboBox>
 #include <QDoubleSpinBox>
-#include <QFormLayout>
 #include <QFrame>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QLabel>
+#include <QStackedWidget>
+#include <QTabBar>
 #include <QTableWidget>
 #include <QVBoxLayout>
 
@@ -25,14 +27,15 @@ QWidget {
     font-size: 13px;
 }
 QMainWindow { background: #12181f; }
-QFrame#panel {
+QFrame#panel, QWidget#panel {
     background: #1c2633;
     border: 1px solid #2c3a4d;
     border-radius: 8px;
 }
-QLabel#title {
+QLabel#symbol {
     color: #e0a15a;
-    font-size: 22px;
+    font-family: "Segoe UI";
+    font-size: 18px;
     font-weight: 600;
 }
 QLabel#muted { color: #8ea0b5; }
@@ -45,8 +48,25 @@ QDoubleSpinBox, QComboBox {
     font-family: Consolas;
     min-height: 22px;
 }
-QComboBox::drop-down { border: none; }
-QCheckBox { spacing: 8px; }
+QComboBox::drop-down { border: none; width: 18px; }
+QComboBox QAbstractItemView {
+    background: #0f141b;
+    color: #e7eef6;
+    selection-background-color: #2e4258;
+    border: 1px solid #2c3a4d;
+}
+QTabBar::tab {
+    background: #1c2633;
+    color: #8ea0b5;
+    border: 1px solid #2c3a4d;
+    border-bottom: none;
+    border-top-left-radius: 6px;
+    border-top-right-radius: 6px;
+    padding: 8px 12px;
+    margin-right: 4px;
+}
+QTabBar::tab:selected { background: #243447; color: #e7eef6; }
+QTabBar::tab:hover { color: #e7eef6; }
 QTableWidget {
     background: #1c2633;
     alternate-background-color: #18212c;
@@ -63,143 +83,205 @@ QHeaderView::section {
     padding: 6px;
     font-family: "Segoe UI";
 }
+QPlainTextEdit, QLineEdit {
+    background: #0f141b;
+    color: #e7eef6;
+    border: 1px solid #2c3a4d;
+    border-radius: 4px;
+    padding: 6px;
+    selection-background-color: #2e4258;
+}
+QPushButton {
+    background: #243447;
+    color: #e7eef6;
+    border: 1px solid #3c5168;
+    border-radius: 4px;
+    padding: 6px 14px;
+}
+QPushButton:hover { background: #2e4258; }
+QPushButton:disabled { color: #6d7d90; background: #1a2430; }
+QWidget#chatRoot { background: #12181f; border: none; }
+QScrollArea#chatScroll { border: none; background: #12181f; }
+QFrame#userBubble { background: #243447; border: none; border-radius: 18px; }
+QWidget#composer {
+    background: #0f141b;
+    border: 1px solid #3c5168;
+    border-radius: 24px;
+}
+QPlainTextEdit#composerEdit {
+    background: transparent;
+    border: none;
+    padding: 2px 4px;
+    selection-background-color: #2e4258;
+}
+QTextBrowser#msg {
+    background: transparent;
+    border: none;
+    color: #e7eef6;
+    font-size: 15px;
+}
+QPushButton#sendBtn {
+    background: #e7eef6;
+    color: #12181f;
+    border: none;
+    border-radius: 16px;
+    padding: 0px;
+    min-width: 32px;
+    max-width: 32px;
+    min-height: 32px;
+    max-height: 32px;
+}
+QPushButton#sendBtn:hover { background: #ffffff; }
+QPushButton#sendBtn:disabled { background: #2a3544; color: #6d7d90; }
+QPushButton#newChat, QPushButton#modeBtn {
+    background: transparent;
+    border: 1px solid #3c5168;
+    border-radius: 16px;
+    padding: 4px 12px;
+}
+QPushButton#modeBtn:checked {
+    background: #e7eef6;
+    color: #12181f;
+    border-color: #e7eef6;
+}
+QPushButton#newChat:hover, QPushButton#modeBtn:hover { background: #243447; }
+QPushButton#modeBtn:checked:hover { background: #ffffff; color: #12181f; }
 )";
+
+QDoubleSpinBox* make_spin(QWidget* parent) {
+    auto* spin = new QDoubleSpinBox(parent);
+    spin->setGroupSeparatorShown(false);
+    spin->setKeyboardTracking(true);
+    return spin;
+}
+
+QComboBox* make_units(QWidget* parent, units::Quantity quantity) {
+    auto* box = new QComboBox(parent);
+    box->setFixedWidth(148);
+    const int n = units::count(quantity);
+    for (int index = 0; index < n; ++index) {
+        box->addItem(QString::fromUtf8(units::label(quantity, index)));
+    }
+    return box;
+}
+
+QWidget* make_row(QWidget* parent, const QString& symbol, const QString& tip, QDoubleSpinBox* spin, QComboBox* units) {
+    auto* row    = new QWidget(parent);
+    auto* layout = new QHBoxLayout(row);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(8);
+    auto* mark = new QLabel(symbol, row);
+    mark->setObjectName(QStringLiteral("symbol"));
+    mark->setToolTip(tip);
+    mark->setFixedWidth(28);
+    mark->setAlignment(Qt::AlignCenter);
+    layout->addWidget(mark);
+    layout->addWidget(spin, 1);
+    layout->addWidget(units);
+    return row;
+}
+
+void add_mode(QTabBar* tabs, const QString& label, const QString& tip) {
+    const int index = tabs->addTab(label);
+    tabs->setTabToolTip(index, tip);
+}
 }
 
 void MainWindow::build_ui() {
     setWindowTitle(QStringLiteral("Ундина — вода и водяной пар"));
-    resize(1220, 820);
+    resize(1180, 820);
     setStyleSheet(QLatin1String(STYLE));
 
     auto* central = new QWidget(this);
     auto* root    = new QVBoxLayout(central);
-    root->setContentsMargins(16, 16, 16, 16);
+    root->setContentsMargins(16, 12, 16, 16);
     root->setSpacing(12);
 
-    auto* title = new QLabel(QStringLiteral("Ундина — вода и водяной пар"), central);
-    title->setObjectName(QStringLiteral("title"));
-    root->addWidget(title);
+    tabs_ = new QTabBar(central);
+    tabs_->setDocumentMode(true);
+    tabs_->setExpanding(false);
+    tabs_->setDrawBase(false);
+    tabs_->setUsesScrollButtons(true);
+    add_mode(tabs_, QStringLiteral("P, T"), QStringLiteral("Давление и температура"));
+    add_mode(tabs_, QStringLiteral("P, h"), QStringLiteral("Давление и энтальпия"));
+    add_mode(tabs_, QStringLiteral("P, s"), QStringLiteral("Давление и энтропия"));
+    add_mode(tabs_, QStringLiteral("h, s"), QStringLiteral("Энтальпия и энтропия"));
+    add_mode(tabs_, QStringLiteral("P, x"), QStringLiteral("Давление и паросодержание"));
+    add_mode(tabs_, QStringLiteral("T, x"), QStringLiteral("Температура и паросодержание"));
+    add_mode(tabs_, QStringLiteral("насыщ. P"), QStringLiteral("Насыщение по давлению"));
+    add_mode(tabs_, QStringLiteral("насыщ. T"), QStringLiteral("Насыщение по температуре"));
+    const bool assistant = models_directory_present();
+    if (assistant) {
+        add_mode(tabs_, QStringLiteral("ИИ"), QStringLiteral("Вода и водяной пар"));
+    }
+    root->addWidget(tabs_);
 
-    auto* columns = new QHBoxLayout();
+    stack_ = new QStackedWidget(central);
+    root->addWidget(stack_, 1);
+
+    work_          = new QWidget(stack_);
+    auto* columns  = new QHBoxLayout(work_);
+    columns->setContentsMargins(0, 0, 0, 0);
     columns->setSpacing(12);
-    root->addLayout(columns, 1);
 
-    auto* inputs = new QFrame(central);
+    auto* inputs = new QFrame(work_);
     inputs->setObjectName(QStringLiteral("panel"));
-    inputs->setFixedWidth(392);
+    inputs->setFixedWidth(420);
     auto* inputs_layout = new QVBoxLayout(inputs);
-    inputs_layout->setContentsMargins(16, 16, 16, 12);
-    inputs_layout->setSpacing(12);
-    form_ = new QFormLayout();
-    form_->setContentsMargins(0, 0, 0, 0);
-    form_->setSpacing(10);
+    inputs_layout->setContentsMargins(16, 16, 16, 16);
+    inputs_layout->setSpacing(10);
 
-    mode_ = new QComboBox(inputs);
-    mode_->addItem(QStringLiteral("Давление и температура"));
-    mode_->addItem(QStringLiteral("Насыщение по давлению"));
-    mode_->addItem(QStringLiteral("Насыщение по температуре"));
-    mode_->addItem(QStringLiteral("Давление и паросодержание"));
-    form_->addRow(QStringLiteral("Режим"), mode_);
+    pressure_    = make_spin(inputs);
+    temperature_ = make_spin(inputs);
+    enthalpy_    = make_spin(inputs);
+    entropy_     = make_spin(inputs);
+    quality_     = make_spin(inputs);
+    pressure_units_    = make_units(inputs, units::Quantity::Pressure);
+    temperature_units_ = make_units(inputs, units::Quantity::Temperature);
+    enthalpy_units_    = make_units(inputs, units::Quantity::Enthalpy);
+    entropy_units_     = make_units(inputs, units::Quantity::Entropy);
+    quality_units_     = make_units(inputs, units::Quantity::Quality);
+    tune_spin(pressure_, units::Quantity::Pressure, pressure_unit_, pressure_pa_);
+    tune_spin(temperature_, units::Quantity::Temperature, temperature_unit_, temperature_k_);
+    tune_spin(enthalpy_, units::Quantity::Enthalpy, enthalpy_unit_, enthalpy_j_);
+    tune_spin(entropy_, units::Quantity::Entropy, entropy_unit_, entropy_j_);
+    tune_spin(quality_, units::Quantity::Quality, quality_unit_, vapor_fraction_);
 
-    pressure_ = new QDoubleSpinBox(inputs);
-    pressure_->setRange(0.001, 100.0);
-    pressure_->setDecimals(6);
-    pressure_->setSingleStep(0.1);
-    pressure_->setValue(0.1);
-    form_->addRow(QStringLiteral("Давление, МПа"), pressure_);
+    pressure_row_    = make_row(inputs, QStringLiteral("P"), QStringLiteral("Давление"), pressure_, pressure_units_);
+    temperature_row_ = make_row(inputs, QStringLiteral("T"), QStringLiteral("Температура"), temperature_, temperature_units_);
+    enthalpy_row_    = make_row(inputs, QStringLiteral("h"), QStringLiteral("Удельная энтальпия"), enthalpy_, enthalpy_units_);
+    entropy_row_     = make_row(inputs, QStringLiteral("s"), QStringLiteral("Удельная энтропия"), entropy_, entropy_units_);
+    quality_row_     = make_row(inputs, QStringLiteral("x"), QStringLiteral("Паросодержание, массовая доля пара"), quality_,
+                                quality_units_);
+    inputs_layout->addWidget(pressure_row_);
+    inputs_layout->addWidget(temperature_row_);
+    inputs_layout->addWidget(enthalpy_row_);
+    inputs_layout->addWidget(entropy_row_);
+    inputs_layout->addWidget(quality_row_);
 
-    temperature_ = new QDoubleSpinBox(inputs);
-    temperature_->setRange(0.0, 2000.0);
-    temperature_->setDecimals(3);
-    temperature_->setSingleStep(1.0);
-    temperature_->setValue(25.0);
-    form_->addRow(QStringLiteral("Температура, °C"), temperature_);
-
-    quality_ = new QDoubleSpinBox(inputs);
-    quality_->setRange(0.0, 1.0);
-    quality_->setDecimals(4);
-    quality_->setSingleStep(0.05);
-    quality_->setValue(0.0);
-    form_->addRow(QStringLiteral("Паросодержание"), quality_);
-
-    nearest_ = new QCheckBox(QStringLiteral("Ближайший узел"), inputs);
-    nearest_->setToolTip(
-        QStringLiteral("Выключено: билинейная интерполяция. Включено: значение ближайшего узла сетки."));
-    form_->addRow(QString(), nearest_);
-    inputs_layout->addLayout(form_);
     vessel_ = new VesselView(inputs);
     inputs_layout->addWidget(vessel_, 1);
     columns->addWidget(inputs);
 
-    auto* output = new QFrame(central);
+    auto* output = new QFrame(work_);
     output->setObjectName(QStringLiteral("panel"));
     auto* output_layout = new QVBoxLayout(output);
     output_layout->setContentsMargins(8, 8, 8, 8);
     results_ = new QTableWidget(output);
     results_->setEditTriggers(QAbstractItemView::NoEditTriggers);
     results_->setSelectionMode(QAbstractItemView::NoSelection);
-    results_->setFocusPolicy(Qt::NoFocus);
+    results_->setFocusPolicy(Qt::ClickFocus);
     results_->setAlternatingRowColors(true);
     results_->verticalHeader()->setVisible(false);
-    results_->horizontalHeader()->setStretchLastSection(true);
-    results_->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
+    results_->verticalHeader()->setDefaultSectionSize(32);
+    results_->horizontalHeader()->setStretchLastSection(false);
     output_layout->addWidget(results_);
     columns->addWidget(output, 1);
 
-    status_ = new QLabel(central);
-    status_->setObjectName(QStringLiteral("muted"));
-    status_->setWordWrap(true);
-    root->addWidget(status_);
-
-    const undine::Axis& pressure             = tables_.pressureAxis();
-    const undine::Axis& temperature          = tables_.temperatureAxis();
-    const undine::Axis& critical_pressure    = tables_.criticalPressureAxis();
-    const undine::Axis& critical_temperature = tables_.criticalTemperatureAxis();
-    const undine::Axis& high_pressure        = tables_.highPressureAxis();
-    const undine::Axis& high_temperature     = tables_.highTemperatureAxis();
-    const undine::Axis& saturation_pressure  = tables_.saturationPressureAxis();
-    footer_                                  = new QLabel(central);
-    footer_->setObjectName(QStringLiteral("muted"));
-    footer_->setWordWrap(true);
-    footer_->setText(QStringLiteral("Сетка (p, T): %1…%2 МПа, %3 узлов, шаг %4 МПа; %5…%6 К, шаг %7 К. "
-                                    "Критический участок: %8…%9 МПа, шаг %10 МПа; %11…%12 К, шаг %13 К. "
-                                    "Выше основной сетки: до %14 К, шаг %15 К, давление до %16 МПа. "
-                                    "Насыщение по давлению: логарифмическая ось, %17 узлов от %18 до %19 МПа. "
-                                    "Построение %20 с, пустых узлов %21. Ближайший узел — одно чтение ячейки. "
-                                    "По умолчанию билинейная интерполяция внутри одной фазы.")
-                         .arg(pressure.origin / 1e6, 0, 'g', 6)
-                         .arg(pressure.last() / 1e6, 0, 'g', 6)
-                         .arg(static_cast<qulonglong>(pressure.count))
-                         .arg(pressure.step / 1e6, 0, 'g', 4)
-                         .arg(temperature.origin, 0, 'f', 2)
-                         .arg(temperature.last(), 0, 'f', 2)
-                         .arg(temperature.step, 0, 'g', 4)
-                         .arg(critical_pressure.origin / 1e6, 0, 'g', 4)
-                         .arg(critical_pressure.last() / 1e6, 0, 'g', 4)
-                         .arg(critical_pressure.step / 1e6, 0, 'g', 4)
-                         .arg(critical_temperature.origin, 0, 'f', 2)
-                         .arg(critical_temperature.last(), 0, 'f', 2)
-                         .arg(critical_temperature.step, 0, 'g', 4)
-                         .arg(high_temperature.last(), 0, 'f', 2)
-                         .arg(high_temperature.step, 0, 'g', 4)
-                         .arg(high_pressure.last() / 1e6, 0, 'g', 4)
-                         .arg(static_cast<qulonglong>(saturation_pressure.count))
-                         .arg(saturation_pressure.origin / 1e6, 0, 'g', 4)
-                         .arg(saturation_pressure.last() / 1e6, 0, 'g', 6)
-                         .arg(tables_.buildSeconds(), 0, 'f', 2)
-                         .arg(static_cast<qulonglong>(tables_.invalidNodeCount())));
-    footer_->setText(
-        footer_->text() +
-        QStringLiteral(" Докритическая область: до %1 МПа шаг %2 МПа, до %3 МПа шаг %4 МПа, до %5 МПа шаг %6 МПа; "
-                       "температура до %7 К шаг %8 К.")
-            .arg(tables_.lowPressureAxis().last() / 1e6, 0, 'g', 4)
-            .arg(tables_.lowPressureAxis().step / 1e6, 0, 'g', 4)
-            .arg(tables_.domePressureAxis().last() / 1e6, 0, 'g', 4)
-            .arg(tables_.domePressureAxis().step / 1e6, 0, 'g', 4)
-            .arg(tables_.wetPressureAxis().last() / 1e6, 0, 'g', 6)
-            .arg(tables_.wetPressureAxis().step / 1e6, 0, 'g', 4)
-            .arg(tables_.lowTemperatureAxis().last(), 0, 'f', 3)
-            .arg(tables_.lowTemperatureAxis().step, 0, 'g', 4));
-    root->addWidget(footer_);
+    stack_->addWidget(work_);
+    if (assistant) {
+        explain_ = new ExplainPanel(stack_);
+        stack_->addWidget(explain_);
+    }
     setCentralWidget(central);
 }

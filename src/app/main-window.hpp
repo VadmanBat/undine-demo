@@ -2,43 +2,76 @@
 // Created by Vadim on 07.10.2026.
 
 #include "app/query-mode.hpp"
-#include "undine/steam-tables.hpp"
+#include "app/units.hpp"
+#include "undine/state.hpp"
 
+#include <array>
 #include <QMainWindow>
 
-class QCheckBox;
+class ExplainPanel;
 class QComboBox;
 class QDoubleSpinBox;
-class QFormLayout;
-class QLabel;
+class QTabBar;
 class QTableWidget;
+class QStackedWidget;
+class QWidget;
 class VesselView;
 
 class MainWindow : public QMainWindow {
     Q_OBJECT
 
-    const undine::SteamTables& tables_;
-    QComboBox* mode_             = nullptr;
+    static constexpr int RESULT_ROWS = 17;
+
+    QueryMode mode_ = QueryMode::PressureTemperature;
+    bool saturation_view_ = false;
+    double pressure_pa_   = 0.1e6;
+    double temperature_k_ = 298.15;
+    double enthalpy_j_    = 0;
+    double entropy_j_     = 0;
+    double vapor_fraction_ = 0;
+    int pressure_unit_    = 0;
+    int temperature_unit_ = 0;
+    int enthalpy_unit_    = 0;
+    int entropy_unit_     = 0;
+    int quality_unit_     = 0;
+    std::array<int, RESULT_ROWS> shown_unit_{};
+    undine::State state_{};
+    undine::Saturation saturation_{};
+
+    QTabBar* tabs_            = nullptr;
+    QStackedWidget* stack_    = nullptr;
+    QWidget* work_            = nullptr;
+    QWidget* pressure_row_    = nullptr;
+    QWidget* temperature_row_ = nullptr;
+    QWidget* enthalpy_row_    = nullptr;
+    QWidget* entropy_row_     = nullptr;
+    QWidget* quality_row_     = nullptr;
     QDoubleSpinBox* pressure_    = nullptr;
     QDoubleSpinBox* temperature_ = nullptr;
+    QDoubleSpinBox* enthalpy_    = nullptr;
+    QDoubleSpinBox* entropy_     = nullptr;
     QDoubleSpinBox* quality_     = nullptr;
-    QCheckBox* nearest_          = nullptr;
-    QFormLayout* form_           = nullptr;
-    VesselView* vessel_          = nullptr;
-    QLabel* status_              = nullptr;
-    QLabel* footer_              = nullptr;
-    QTableWidget* results_       = nullptr;
+    QComboBox* pressure_units_    = nullptr;
+    QComboBox* temperature_units_ = nullptr;
+    QComboBox* enthalpy_units_    = nullptr;
+    QComboBox* entropy_units_     = nullptr;
+    QComboBox* quality_units_     = nullptr;
+    VesselView* vessel_   = nullptr;
+    QTableWidget* results_ = nullptr;
+    ExplainPanel* explain_ = nullptr;
 
-    [[nodiscard]] QueryMode mode() const;
     void build_ui();
-    void show_status(bool inside, bool nearest_mode, double pressure, double temperature, const undine::State& cache);
-    void fill_state(const undine::State& cache, const undine::State& reference);
-    void fill_saturation(const undine::Saturation& cache, const undine::Saturation& reference);
-    void recompute();
+    void bind();
     void apply_mode();
+    void recompute();
+    void present();
+    void rebuild_table();
+    void refill();
+    void tune_spin(QDoubleSpinBox* spin, units::Quantity quantity, int unit, double si);
 
 public:
-    explicit MainWindow(const undine::SteamTables& tables, QWidget* parent = nullptr);
+    explicit MainWindow(QWidget* parent = nullptr);
 
     [[nodiscard]] bool selfCheck();
+    void startExplain();
 };

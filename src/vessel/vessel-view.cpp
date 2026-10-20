@@ -2,8 +2,6 @@
 
 #include "vessel/vessel-view.hpp"
 
-#include "undine/equilibrium.hpp"
-#include "undine/if97.hpp"
 #include "vessel/vessel-field.hpp"
 
 #include <algorithm>
@@ -31,8 +29,7 @@ void VesselView::draw_fluid(QPainter& painter, const QRectF& glass) {
     const double liquid_alpha = cover * (body_ * (1.0 - opaque) + opaque);
     const double shaped_w     = split;
     const double plain_w      = (1.0 - split) * liquid_alpha;
-    const double vapor_w      = 1.0 - plain_w;
-    const double caustic_w    = std::min(1.0, std::max(shaped_w, plain_w));
+    const double vapor_w = 1.0 - plain_w;
     if (vapor_w > 0.02) {
         painter.save();
         painter.setOpacity(vapor_w);
@@ -46,9 +43,6 @@ void VesselView::draw_fluid(QPainter& painter, const QRectF& glass) {
         draw_liquid(painter, glass, shaped_w, true);
     }
     const bool shaped = shaped_w > 0.04;
-    if (caustic_w > 0.02) {
-        draw_caustics(painter, glass, shaped, caustic_w);
-    }
     if (shaped) {
         draw_surface_light(painter, glass, shaped_w);
     }
@@ -82,7 +76,7 @@ VesselView::VesselView(QWidget* parent) : QWidget(parent) {
         "В двухфазном режиме уровень — объёмная доля жидкости, не паросодержание. Пузырь всплывает "
         "с установившейся скоростью своего диаметра, капля стекает по вязкости жидкости. "
         "Мениск и размер капли задаёт капиллярная длина, мутность пара — плотность. "
-        "Пузырь у поверхности слегка её приподнимает и сдвигает каустики. "
+        "Пузырь у поверхности слегка её приподнимает. "
         "Переход из жидкости в сухой пар вскипает, обратный — конденсируется. "
         "У критической точки граница фаз исчезает. Нажатие колышет воду и не сдвигает капли на стекле. "
         "В двухфазном режиме нажатие берётся только по жидкости."));
@@ -95,8 +89,16 @@ VesselView::VesselView(QWidget* parent) : QWidget(parent) {
     connect(timer_, &QTimer::timeout, this, [this] { tick(); });
 }
 
-void VesselView::setPoint(QueryMode mode, double pressure, double temperature, double quality) {
-    apply_target(evaluate(mode, pressure, temperature, quality));
+void VesselView::setState(const undine::State& state) {
+    if (state.phase == undine::Phase::TwoPhase) {
+        apply_target(from_quality(state.pressure, state.quality));
+        return;
+    }
+    apply_target(from_single(state));
+}
+
+void VesselView::setSaturation(const undine::Saturation& saturation) {
+    apply_target(from_saturation(saturation));
 }
 
 QSize VesselView::sizeHint() const {
@@ -137,7 +139,6 @@ void VesselView::paintEvent(QPaintEvent*) {
     const QRectF shell = shell_rect();
     const QRectF glass = glass_rect();
     if (shell.width() < 24.0 || shell.height() < 24.0) {
-        draw_caption(painter);
         return;
     }
     draw_shell(painter, shell);
@@ -151,7 +152,6 @@ void VesselView::paintEvent(QPaintEvent*) {
     painter.setBrush(Qt::NoBrush);
     painter.drawRoundedRect(glass, 12.0, 12.0);
     draw_ticks(painter, glass);
-    draw_caption(painter);
 }
 
 void VesselView::showEvent(QShowEvent* event) {

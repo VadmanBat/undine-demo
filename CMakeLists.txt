@@ -30,7 +30,7 @@ if (NOT Qt6_DIR)
         list(PREPEND CMAKE_PREFIX_PATH "C:/msys64/ucrt64")
     endif ()
 endif ()
-find_package(Qt6 COMPONENTS Widgets REQUIRED)
+find_package(Qt6 COMPONENTS Widgets Network REQUIRED)
 
 if (NOT TARGET undine::undine)
     add_subdirectory("${UNDINE_ROOT}" "${CMAKE_CURRENT_BINARY_DIR}/undine_build")
@@ -45,6 +45,34 @@ add_executable(${PROJECT_NAME}
         src/app/main-window-table.cpp
         src/app/main-window-check.cpp
         src/app/window-format.hpp
+        src/ai/water-chapter.cpp
+        src/ai/water-chapter.hpp
+        src/ai/reference.cpp
+        src/ai/reference.hpp
+        src/ai/trace-export.cpp
+        src/ai/trace-export.hpp
+        src/ai/llama-session.cpp
+        src/ai/llama-session-chat.cpp
+        src/ai/llama-session.hpp
+        src/ai/agent-session.cpp
+        src/ai/agent-session.hpp
+        src/ai/math-paint.cpp
+        src/ai/math-paint.hpp
+        src/ai/chat-view.cpp
+        src/ai/chat-view.hpp
+        src/ai/ai-exam.cpp
+        src/ai/ai-exam.hpp
+        src/ai/explain-panel.cpp
+        src/ai/explain-panel.hpp
+        src/ai/explain-smoke.cpp
+        src/ai/water-tools.cpp
+        src/ai/water-tools.hpp
+        src/ai/formulas.cpp
+        src/ai/formulas.hpp
+        src/ai/formulas-props.cpp
+        src/ai/formulas-flow.cpp
+        src/ai/formulas-phase.cpp
+        src/ai/formulas-plant.cpp
         src/vessel/vessel-view.cpp
         src/vessel/vessel-view.hpp
         src/vessel/vessel-field.hpp
@@ -55,13 +83,14 @@ add_executable(${PROJECT_NAME}
         src/vessel/vessel-motion.cpp
         src/vessel/vessel-advance.cpp
         src/vessel/vessel-paint-body.cpp
-        src/vessel/vessel-paint-caustics.cpp
         src/vessel/vessel-paint-edge.cpp
         src/vessel/vessel-paint-specks.cpp
 )
 target_include_directories(${PROJECT_NAME} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
-target_link_libraries(${PROJECT_NAME} PRIVATE undine::undine Qt6::Widgets)
+target_link_libraries(${PROJECT_NAME} PRIVATE undine::undine Qt6::Widgets Qt6::Network)
 target_compile_features(${PROJECT_NAME} PRIVATE cxx_std_20)
+target_compile_definitions(${PROJECT_NAME} PRIVATE
+        "UNDINE_DEMO_ROOT=\"${CMAKE_CURRENT_SOURCE_DIR}\"")
 
 # Windows ищет DLL сначала рядом с exe. CLion-профиль без тулчейна UCRT64
 # не кладёт C:/msys64/ucrt64/bin в PATH запуска, и загрузчик даёт 0xC0000135.

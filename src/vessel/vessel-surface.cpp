@@ -28,7 +28,7 @@ float VesselView::unit() {
 }
 
 QRectF VesselView::shell_rect() const {
-    return QRectF(rect()).adjusted(12.0, 2.0, -12.0, -24.0);
+    return QRectF(rect()).adjusted(12.0, 2.0, -12.0, -8.0);
 }
 
 QRectF VesselView::glass_rect() const {
@@ -104,33 +104,6 @@ double VesselView::surface_at(double nx, double height) const {
     [[maybe_unused]] double slope = 0.0;
     boil_field(nx, height, lift, slope);
     return surface_rest(nx, height) + 0.032 * ripple_lift(nx) + lift;
-}
-
-void VesselView::caustic_shift(double u, double v, double height, double& kx, double& ky) const {
-    kx = 0.0;
-    ky = 0.0;
-    if (height < 8.0) {
-        return;
-    }
-    const double scale = scene_scale(height);
-    for (const Particle& bubble : bubbles_) {
-        if (bubble.life <= 0.0f || bubble.fade < 0.05f) {
-            continue;
-        }
-        const double dx     = u - double(bubble.x);
-        const double dy     = v - double(bubble.y);
-        const double radius = double(bubble.radius) * scale / height;
-        const double reach  = std::max(0.05, radius * 4.5);
-        const double r2     = dx * dx + dy * dy;
-        if (r2 > reach * reach * 4.0) {
-            continue;
-        }
-        const double weight = std::exp(-r2 / (2.0 * reach * reach)) * double(bubble.fade);
-        kx += dx / reach * weight * 0.040;
-        ky += dy / reach * weight * 0.028;
-    }
-    kx = std::clamp(kx, -0.040, 0.040);
-    ky = std::clamp(ky, -0.030, 0.030);
 }
 
 double VesselView::interface_weight() const {

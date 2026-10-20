@@ -77,20 +77,6 @@ VesselView::Target VesselView::from_quality(double pressure, double quality) con
     return target;
 }
 
-VesselView::Target VesselView::evaluate(QueryMode mode, double pressure, double temperature, double quality) const {
-    switch (mode) {
-        case QueryMode::SaturationPressure:
-            return from_saturation(undine::if97::saturationAtPressure(pressure));
-        case QueryMode::SaturationTemperature:
-            return from_saturation(undine::if97::saturationAtTemperature(temperature));
-        case QueryMode::PressureQuality:
-            return from_quality(pressure, quality);
-        case QueryMode::PressureTemperature:
-            return from_single(undine::if97::at(pressure, temperature));
-    }
-    return from_single(undine::if97::at(pressure, temperature));
-}
-
 void VesselView::apply_target(const Target& target) {
     const Regime previous = regime_;
     regime_               = target.regime;

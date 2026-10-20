@@ -3,10 +3,15 @@
 
 #include <cstdint>
 
-// Combo-box order of the calculator. The numeric values stay the box indexes.
+// Tab order of the calculator. Assistant is the last tab and is not a property pair.
 enum class QueryMode : std::uint8_t {
     PressureTemperature   = 0,
-    SaturationPressure    = 1,
-    SaturationTemperature = 2,
-    PressureQuality       = 3,
+    PressureEnthalpy      = 1,
+    PressureEntropy       = 2,
+    EnthalpyEntropy       = 3,
+    PressureQuality       = 4,
+    TemperatureQuality    = 5,
+    SaturationPressure    = 6,
+    SaturationTemperature = 7,
+    Assistant             = 8,
 };

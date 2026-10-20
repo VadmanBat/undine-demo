@@ -14,7 +14,7 @@
       "cacheVariables": {
         "CMAKE_PREFIX_PATH": "C:/msys64/ucrt64",
         "Qt6_DIR": "C:/msys64/ucrt64/lib/cmake/Qt6",
-        "UNDINE_ROOT": "C:/cpp/projects/qt/undine",
+        "UNDINE_ROOT": "C:/cpp/projects/static-libs/undine",
         "CMAKE_CXX_COMPILER": "C:/msys64/ucrt64/bin/g++.exe",
         "CMAKE_C_COMPILER": "C:/msys64/ucrt64/bin/gcc.exe"
       },

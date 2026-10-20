@@ -16,13 +16,6 @@ inline QString number_text(double value) {
     return QString::number(value, 'g', 7);
 }
 
-inline QString delta_text(double cache, double reference) {
-    if (!std::isfinite(cache) || !std::isfinite(reference)) {
-        return QStringLiteral("—");
-    }
-    return QString::number(cache - reference, 'g', 7);
-}
-
 inline QString phase_name(undine::Phase phase) {
     switch (phase) {
         case undine::Phase::Liquid:
@@ -61,15 +54,10 @@ inline QTableWidgetItem* text_item(const QString& text) {
     return item;
 }
 
-inline double mega(double pascal) {
-    return pascal / 1e6;
-}
-
-inline double celsius(double kelvin) {
-    return kelvin - 273.15;
-}
-
-inline double kilo(double joule) {
-    return joule / 1000.0;
+inline QString region_text(int region) {
+    if (region <= 0) {
+        return QStringLiteral("—");
+    }
+    return QString::number(region);
 }
 }

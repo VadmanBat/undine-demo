@@ -115,19 +115,3 @@ void VesselView::draw_ticks(QPainter& painter, const QRectF& glass) const {
     }
 }
 
-void VesselView::draw_caption(QPainter& painter) const {
-    QFont font = painter.font();
-    font.setPixelSize(12);
-    painter.setFont(font);
-    const QFontMetrics metrics(font);
-    const QRectF bar(8.0, height() - 22.0, width() - 16.0, 18.0);
-    const QString shown  = metrics.elidedText(caption_, Qt::ElideRight, int(bar.width()) - 18);
-    const int text_width = metrics.horizontalAdvance(shown);
-    const double left    = bar.center().x() - (text_width + 14) * 0.5;
-    painter.setPen(Qt::NoPen);
-    painter.setBrush(accent_);
-    painter.drawEllipse(QPointF(left + 4.0, bar.center().y()), 3.2, 3.2);
-    painter.setPen(QColor(QStringLiteral("#8ea0b5")));
-    painter.drawText(QRectF(left + 12.0, bar.top(), text_width + 4.0, bar.height()), Qt::AlignLeft | Qt::AlignVCenter,
-                     shown);
-}

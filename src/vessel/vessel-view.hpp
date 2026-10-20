@@ -1,7 +1,6 @@
 #pragma once
 // Created by Vadim on 07.10.2026.
 
-#include "app/query-mode.hpp"
 #include "undine/state.hpp"
 
 #include <array>
@@ -128,7 +127,6 @@ class VesselView : public QWidget {
     // surface_rest omits the click wave and the bubble dome, so condensate does not ride them.
     [[nodiscard]] double surface_rest(double nx, double height) const;
     [[nodiscard]] double surface_at(double nx, double height) const;
-    void caustic_shift(double u, double v, double height, double& kx, double& ky) const;
     [[nodiscard]] double interface_weight() const;
     [[nodiscard]] QPainterPath liquid_column(const QRectF& glass) const;
 
@@ -143,7 +141,6 @@ class VesselView : public QWidget {
     [[nodiscard]] Target from_single(const undine::State& state) const;
     [[nodiscard]] Target from_saturation(const undine::Saturation& saturation) const;
     [[nodiscard]] Target from_quality(double pressure, double quality) const;
-    [[nodiscard]] Target evaluate(QueryMode mode, double pressure, double temperature, double quality) const;
     void apply_target(const Target& target);
 
     void advance_surge(double dt);
@@ -158,8 +155,6 @@ class VesselView : public QWidget {
     void draw_opalescence(QPainter& painter, const QRectF& glass) const;
     void draw_sheen(QPainter& painter, const QRectF& glass) const;
     void draw_ticks(QPainter& painter, const QRectF& glass) const;
-    void draw_caption(QPainter& painter) const;
-    void draw_caustics(QPainter& painter, const QRectF& glass, bool shaped, double presence) const;
     void draw_surface_light(QPainter& painter, const QRectF& glass, double presence) const;
     void draw_meniscus(QPainter& painter, const QRectF& glass, double presence) const;
     void draw_glint(QPainter& painter, const QRectF& glass, double presence) const;
@@ -174,8 +169,8 @@ class VesselView : public QWidget {
 public:
     explicit VesselView(QWidget* parent = nullptr);
 
-    // Pressure is in pascals, temperature in kelvin, quality is the vapor mass fraction.
-    void setPoint(QueryMode mode, double pressure, double temperature, double quality);
+    void setState(const undine::State& state);
+    void setSaturation(const undine::Saturation& saturation);
 
     [[nodiscard]] QSize sizeHint() const override;
 
