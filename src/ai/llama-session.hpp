@@ -22,20 +22,20 @@ int run_explain_smoke(int argc, char** argv);
 class LlamaSession : public QObject {
     Q_OBJECT
 
-    bool ready_      = false;
-    bool starting_   = false;
-    bool owned_      = false;
-    bool reported_   = false;
-    bool stopping_   = false;
-    bool restarting_ = false;
-    int port_        = 17831;
-    int token_       = 0;
-    int gpu_layers_  = -1;
-    qint64 load_deadline_ms_ = 0;
-    QProcess* process_               = nullptr;
-    QNetworkAccessManager* network_  = nullptr;
-    QNetworkReply* reply_            = nullptr;
-    void* job_                       = nullptr;
+    bool ready_                     = false;
+    bool starting_                  = false;
+    bool owned_                     = false;
+    bool reported_                  = false;
+    bool stopping_                  = false;
+    bool restarting_                = false;
+    int port_                       = 17831;
+    int token_                      = 0;
+    int gpu_layers_                 = -1;
+    qint64 load_deadline_ms_        = 0;
+    QProcess* process_              = nullptr;
+    QNetworkAccessManager* network_ = nullptr;
+    QNetworkReply* reply_           = nullptr;
+    void* job_                      = nullptr;
     QString server_exe_;
     QString model_path_;
     QString base_url_;

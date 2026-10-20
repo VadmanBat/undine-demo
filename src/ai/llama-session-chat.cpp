@@ -30,7 +30,7 @@ void LlamaSession::take_turn(int token) {
     if (reply->isReadable()) {
         body = reply->readAll();
     }
-    const auto error      = reply->error();
+    const auto error = reply->error();
     reply->deleteLater();
     if (token != token_ || stopping_) {
         return;
@@ -47,7 +47,7 @@ void LlamaSession::take_turn(int token) {
         emit failed(detail.isEmpty() ? QStringLiteral("Модель не ответила.") : detail.left(500));
         return;
     }
-    const QJsonObject root = QJsonDocument::fromJson(body).object();
+    const QJsonObject root   = QJsonDocument::fromJson(body).object();
     const QJsonArray choices = root.value(QStringLiteral("choices")).toArray();
     if (choices.isEmpty()) {
         emit failed(QStringLiteral("Пустой ответ модели."));

@@ -1,10 +1,9 @@
 // Created by Vadim on 07.10.2026.
 
-#include "vessel/vessel-view.hpp"
-
 #include "undine/equilibrium.hpp"
 #include "undine/if97.hpp"
 #include "vessel/vessel-field.hpp"
+#include "vessel/vessel-view.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -88,7 +87,7 @@ void VesselView::draw_glint(QPainter& painter, const QRectF& glass, double prese
     if (presence < 0.02) {
         return;
     }
-    const double scale = scene_scale(glass.height());
+    const double scale  = scene_scale(glass.height());
     constexpr int steps = 28;
     painter.setBrush(Qt::NoBrush);
     for (int step = 1; step < steps; ++step) {
@@ -104,8 +103,8 @@ void VesselView::draw_glint(QPainter& painter, const QRectF& glass, double prese
         }
         const QPointF from(glass.left() + left * glass.width(), glass.top() + y0 * glass.height() - 2.2 * scale);
         const QPointF to(glass.left() + right * glass.width(), glass.top() + y1 * glass.height() - 2.2 * scale);
-        painter.setPen(QPen(QColor(255, 255, 255, int(150.0 * align * presence)), 1.7 * scale, Qt::SolidLine,
-                            Qt::RoundCap));
+        painter.setPen(
+            QPen(QColor(255, 255, 255, int(150.0 * align * presence)), 1.7 * scale, Qt::SolidLine, Qt::RoundCap));
         painter.drawLine(from, to);
     }
 }

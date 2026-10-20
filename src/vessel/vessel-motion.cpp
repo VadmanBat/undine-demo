@@ -1,10 +1,9 @@
 // Created by Vadim on 07.10.2026.
 
-#include "vessel/vessel-view.hpp"
-
 #include "undine/equilibrium.hpp"
 #include "undine/if97.hpp"
 #include "vessel/vessel-field.hpp"
+#include "vessel/vessel-view.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -33,9 +32,9 @@ void VesselView::advance_surge(double dt) {
         return;
     }
     if (surge_ == Surge::BoilOff) {
-        const double hold = smooth_on(u, 0.08, 0.42);
-        fraction_         = surge_from_ * (1.0 - hold);
-        body_             = fraction_;
+        const double hold  = smooth_on(u, 0.08, 0.42);
+        fraction_          = surge_from_ * (1.0 - hold);
+        body_              = fraction_;
         const double pulse = std::sin(std::clamp(u, 0.0, 1.0) * 3.141592653589793);
         haze_              = target_haze_ * hold + 0.40 * pulse * (1.0 - hold);
         if (hold > 0.98) {
@@ -61,14 +60,14 @@ void VesselView::advance_rain(double dt, const QRectF& glass) {
             if (seeded >= 18) {
                 break;
             }
-            speck.x          = 0.06f + 0.88f * unit();
-            speck.y          = 0.03f + 0.42f * unit();
-            speck.radius     = 0.45f + 0.55f * unit();
-            speck.speed      = 0.42f + 0.30f * unit();
-            speck.phase      = unit() * 6.2831853f;
-            speck.drift      = (unit() - 0.5f) * 0.05f;
-            speck.life       = 1.0f;
-            speck.fade       = 0.28f;
+            speck.x      = 0.06f + 0.88f * unit();
+            speck.y      = 0.03f + 0.42f * unit();
+            speck.radius = 0.45f + 0.55f * unit();
+            speck.speed  = 0.42f + 0.30f * unit();
+            speck.phase  = unit() * 6.2831853f;
+            speck.drift  = (unit() - 0.5f) * 0.05f;
+            speck.life   = 1.0f;
+            speck.fade   = 0.28f;
             ++seeded;
         }
     }
@@ -80,14 +79,14 @@ void VesselView::advance_rain(double dt, const QRectF& glass) {
             if (!shower || speck.fade > 0.02f || born >= 2) {
                 continue;
             }
-            speck.x          = 0.06f + 0.88f * unit();
-            speck.y          = 0.02f + 0.18f * unit();
-            speck.radius     = 0.45f + 0.55f * unit();
-            speck.speed      = 0.34f + 0.28f * unit();
-            speck.phase      = unit() * 6.2831853f;
-            speck.drift      = (unit() - 0.5f) * 0.05f;
-            speck.life       = 1.0f;
-            speck.fade       = 0.0f;
+            speck.x      = 0.06f + 0.88f * unit();
+            speck.y      = 0.02f + 0.18f * unit();
+            speck.radius = 0.45f + 0.55f * unit();
+            speck.speed  = 0.34f + 0.28f * unit();
+            speck.phase  = unit() * 6.2831853f;
+            speck.drift  = (unit() - 0.5f) * 0.05f;
+            speck.life   = 1.0f;
+            speck.fade   = 0.0f;
             ++born;
             continue;
         }

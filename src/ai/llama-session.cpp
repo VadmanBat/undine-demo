@@ -16,7 +16,6 @@
 #include <QProcessEnvironment>
 #include <QTimer>
 #include <QUrl>
-
 #include <windows.h>
 
 namespace {
@@ -71,7 +70,8 @@ LlamaSession::LlamaSession(QObject* parent) : QObject(parent) {
     // запрос на 127.0.0.1 уходит в интернет.
     network_->setProxy(QNetworkProxy(QNetworkProxy::NoProxy));
     base_url_ = QStringLiteral("http://127.0.0.1:%1").arg(port_);
-    connect(process_, &QProcess::readyReadStandardError, this, [this] { append_log(process_->readAllStandardError()); });
+    connect(process_, &QProcess::readyReadStandardError, this,
+            [this] { append_log(process_->readAllStandardError()); });
     connect(process_, &QProcess::readyReadStandardOutput, this,
             [this] { append_log(process_->readAllStandardOutput()); });
     connect(process_, &QProcess::errorOccurred, this, [this](QProcess::ProcessError error) {
@@ -159,8 +159,8 @@ void LlamaSession::ensureStarted() {
         report(QStringLiteral("Не найдены llama-server или файл модели."));
         return;
     }
-    reported_   = false;
-    starting_   = true;
+    reported_ = false;
+    starting_ = true;
     ++token_;
     load_deadline_ms_ = QDateTime::currentMSecsSinceEpoch() + LOAD_BUDGET_MS;
     probe(token_);
@@ -171,9 +171,9 @@ void LlamaSession::spawn(int gpu_layers) {
         return;
     }
     ++token_;
-    const int token = token_;
-    gpu_layers_     = gpu_layers;
-    owned_          = true;
+    const int token   = token_;
+    gpu_layers_       = gpu_layers;
+    owned_            = true;
     load_deadline_ms_ = QDateTime::currentMSecsSinceEpoch() + LOAD_BUDGET_MS;
     if (process_->state() != QProcess::NotRunning) {
         restarting_ = true;
@@ -182,12 +182,13 @@ void LlamaSession::spawn(int gpu_layers) {
         restarting_ = false;
     }
     log_.clear();
-    const QString directory = QFileInfo(server_exe_).absolutePath();
+    const QString directory         = QFileInfo(server_exe_).absolutePath();
     QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
-    environment.insert(QStringLiteral("PATH"), directory + QStringLiteral(";") + environment.value(QStringLiteral("PATH")));
+    environment.insert(QStringLiteral("PATH"),
+                       directory + QStringLiteral(";") + environment.value(QStringLiteral("PATH")));
     environment.insert(QStringLiteral("LLAMA_ARG_OFFLINE"), QStringLiteral("1"));
     const QStringList proxy_keys{
-        QStringLiteral("HTTP_PROXY"),  QStringLiteral("HTTPS_PROXY"), QStringLiteral("ALL_PROXY"),
+        QStringLiteral("HTTP_PROXY"), QStringLiteral("HTTPS_PROXY"), QStringLiteral("ALL_PROXY"),
         QStringLiteral("http_proxy"), QStringLiteral("https_proxy"), QStringLiteral("all_proxy"),
     };
     for (const QString& key : proxy_keys) {
@@ -197,17 +198,16 @@ void LlamaSession::spawn(int gpu_layers) {
     process_->setWorkingDirectory(directory);
     process_->setProgram(server_exe_);
     QStringList arguments{
-        QStringLiteral("-m"), model_path_,
-        QStringLiteral("--host"), QStringLiteral("127.0.0.1"),
-        QStringLiteral("--port"), QString::number(port_),
-        QStringLiteral("-c"), QStringLiteral("8192"),
-        QStringLiteral("-t"), QStringLiteral("4"),
-        QStringLiteral("-ngl"), QString::number(gpu_layers),
-        QStringLiteral("--jinja"),
-        QStringLiteral("--reasoning"), QStringLiteral("off"),
-        QStringLiteral("--offline"),
-        QStringLiteral("--no-webui"),
-        QStringLiteral("-np"), QStringLiteral("1"),
+        QStringLiteral("-m"),         model_path_,
+        QStringLiteral("--host"),     QStringLiteral("127.0.0.1"),
+        QStringLiteral("--port"),     QString::number(port_),
+        QStringLiteral("-c"),         QStringLiteral("8192"),
+        QStringLiteral("-t"),         QStringLiteral("4"),
+        QStringLiteral("-ngl"),       QString::number(gpu_layers),
+        QStringLiteral("--jinja"),    QStringLiteral("--reasoning"),
+        QStringLiteral("off"),        QStringLiteral("--offline"),
+        QStringLiteral("--no-webui"), QStringLiteral("-np"),
+        QStringLiteral("1"),
     };
     const QString lora = QDir(QString::fromUtf8(UNDINE_DEMO_ROOT)).filePath(QStringLiteral("models/undine-lora.gguf"));
     if (QFileInfo::exists(lora)) {

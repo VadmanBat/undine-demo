@@ -18,9 +18,9 @@ QString load_sat(double p_mpa, undine::Saturation& sat) {
 }
 
 QString load_flow(const QJsonObject& args, Flow& flow) {
-    double pressure = 0;
+    double pressure    = 0;
     double temperature = 0;
-    double diameter = 0;
+    double diameter    = 0;
     if (!pick_num(args, {"p_MPa"}, pressure) || !pick_num(args, {"T_C", "T"}, temperature) ||
         !pick_num(args, {"d_m", "d"}, diameter)) {
         return fail("нужны p_MPa, T_C, d_m и G или v_m_s");
@@ -33,12 +33,12 @@ QString load_flow(const QJsonObject& args, Flow& flow) {
         return bad;
     }
     flow.state = undine::if97::at(pressure * 1.0e6, temperature + 273.15);
-    if (flow.state.phase == undine::Phase::OutOfRange || !(flow.state.density > 0.0) ||
-        !(flow.state.viscosity > 0.0) || !(flow.state.thermal_conductivity > 0.0)) {
+    if (flow.state.phase == undine::Phase::OutOfRange || !(flow.state.density > 0.0) || !(flow.state.viscosity > 0.0) ||
+        !(flow.state.thermal_conductivity > 0.0)) {
         return fail("в этой точке нет однофазных свойств IF97");
     }
-    double mass_flux = 0;
-    double velocity  = 0;
+    double mass_flux        = 0;
+    double velocity         = 0;
     const bool has_flux     = pick_num(args, {"G", "G_kg_m2s"}, mass_flux);
     const bool has_velocity = pick_num(args, {"v_m_s", "v"}, velocity);
     if (!has_flux && !has_velocity) {
@@ -76,7 +76,7 @@ double haaland_lambda(double reynolds, double relative_roughness) {
 }
 
 double beta_at(double pressure_pa, double temperature_k) {
-    constexpr double step = 0.4;
+    constexpr double step     = 0.4;
     const undine::State left  = undine::if97::at(pressure_pa, temperature_k - step);
     const undine::State right = undine::if97::at(pressure_pa, temperature_k + step);
     if (left.phase == undine::Phase::OutOfRange || right.phase == undine::Phase::OutOfRange) {

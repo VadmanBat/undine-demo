@@ -7,7 +7,6 @@
 #include "ai/water-tools.hpp"
 
 #include <algorithm>
-
 #include <QEvent>
 #include <QHBoxLayout>
 #include <QKeyEvent>
@@ -71,7 +70,7 @@ ExplainPanel::ExplainPanel(QWidget* parent) : QWidget(parent) {
         if (ignore_turn_) {
             return;
         }
-        pending_ = false;
+        pending_            = false;
         const QString brief = message.trimmed().left(240);
         show_error(brief.isEmpty() ? QStringLiteral("Модель не ответила.") : brief);
     });
@@ -88,8 +87,7 @@ ExplainPanel::ExplainPanel(QWidget* parent) : QWidget(parent) {
 bool ExplainPanel::eventFilter(QObject* watched, QEvent* event) {
     if (watched == question_ && event->type() == QEvent::KeyPress) {
         const auto* key = static_cast<const QKeyEvent*>(event);
-        if ((key->key() == Qt::Key_Return || key->key() == Qt::Key_Enter) &&
-            !(key->modifiers() & Qt::ShiftModifier)) {
+        if ((key->key() == Qt::Key_Return || key->key() == Qt::Key_Enter) && !(key->modifiers() & Qt::ShiftModifier)) {
             submit();
             return true;
         }
@@ -107,9 +105,9 @@ void ExplainPanel::start() {
     if (runtime.server.isEmpty() || runtime.model.isEmpty()) {
         missing_model_ = true;
         ask_->setEnabled(false);
-        show_error(QStringLiteral(
-            "Нет локальной модели. Ожидаются tools/llama/llama-server.exe и "
-            "models/qwen2.5-3b-instruct-q4_k_m.gguf рядом с исходниками программы."));
+        show_error(
+            QStringLiteral("Нет локальной модели. Ожидаются tools/llama/llama-server.exe и "
+                           "models/qwen2.5-3b-instruct-q4_k_m.gguf рядом с исходниками программы."));
         return;
     }
     session_->setRuntime(runtime.server, runtime.model);
@@ -178,9 +176,8 @@ void ExplainPanel::on_turn(const QJsonObject& message) {
     if (!agent_.thought().trimmed().isEmpty()) {
         transcript_->setThought(agent_.thought());
     }
-    const QString text = step.answer.isEmpty()
-                             ? QStringLiteral("Не получилось сформулировать ответ. Спросите ещё раз.")
-                             : step.answer;
+    const QString text =
+        step.answer.isEmpty() ? QStringLiteral("Не получилось сформулировать ответ. Спросите ещё раз.") : step.answer;
     transcript_->appendAssistant(text);
     if (!missing_model_) {
         state_->hide();

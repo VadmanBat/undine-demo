@@ -96,7 +96,7 @@ QString film_side(double pressure, double delta, undine::State& film, undine::Sa
     if (!(delta > 0.05)) {
         return fail("нужен перепад dT_K > 0.05");
     }
-    used_sat = false;
+    used_sat            = false;
     const double film_c = sat.temperature - 0.75 * delta;
     if (film_c < 274.15) {
         film     = sat.liquid;
@@ -130,7 +130,7 @@ QString calc_rohsenow(const QJsonObject& args) {
     if (!bad.isEmpty()) {
         return bad;
     }
-    const double latent = sat.vapor.enthalpy - sat.liquid.enthalpy;
+    const double latent  = sat.vapor.enthalpy - sat.liquid.enthalpy;
     const double prandtl = sat.liquid.prandtl();
     if (!(sat.surface_tension > 0.0) || !(latent > 0.0) || !(prandtl > 0.0) || !(sat.liquid.viscosity > 0.0)) {
         return fail("нет свойств насыщения для Розенау");
@@ -142,8 +142,9 @@ QString calc_rohsenow(const QJsonObject& args) {
     put_num(object, "q_W_m2", flux);
     put_num(object, "alpha_W_m2K", flux / delta);
     put_num(object, "C_sf", surface);
-    object.insert(QStringLiteral("caution"),
-                  QString::fromUtf8("C_sf зависит от пары поверхность–вода. 0.013 — частая оценка, не константа стали"));
+    object.insert(
+        QStringLiteral("caution"),
+        QString::fromUtf8("C_sf зависит от пары поверхность–вода. 0.013 — частая оценка, не константа стали"));
     return pack(object);
 }
 
@@ -207,19 +208,17 @@ QString calc_biasi(const QJsonObject& args) {
     if (!(diameter > 0.0) || diameter > 0.05 || !(mass_flux > 0.0) || mass_flux > 1.0e7) {
         return fail("d_m в метрах, G в кг/(м²·с)");
     }
-    const double bar      = pressure * 10.0;
-    const double exponent = diameter < 0.01 ? 0.6 : 0.4;
-    const double width    = std::pow(100.0 * diameter, -exponent);
-    const double pressure_f = 0.7249 + 0.099 * bar * std::exp(-0.032 * bar);
-    const double pressure_h =
-        -1.159 + 0.149 * bar * std::exp(-0.019 * bar) + 8.99 * bar / (10.0 + bar * bar);
-    const double g_sixth = std::pow(mass_flux, 1.0 / 6.0);
-    const double g_06    = std::pow(mass_flux, 0.6);
-    const double branch_low =
-        1.5048e8 * width / g_06 * pressure_h * (1.0 - quality);
-    const double term = 1.468 * pressure_f / g_sixth - quality;
+    const double bar         = pressure * 10.0;
+    const double exponent    = diameter < 0.01 ? 0.6 : 0.4;
+    const double width       = std::pow(100.0 * diameter, -exponent);
+    const double pressure_f  = 0.7249 + 0.099 * bar * std::exp(-0.032 * bar);
+    const double pressure_h  = -1.159 + 0.149 * bar * std::exp(-0.019 * bar) + 8.99 * bar / (10.0 + bar * bar);
+    const double g_sixth     = std::pow(mass_flux, 1.0 / 6.0);
+    const double g_06        = std::pow(mass_flux, 0.6);
+    const double branch_low  = 1.5048e8 * width / g_06 * pressure_h * (1.0 - quality);
+    const double term        = 1.468 * pressure_f / g_sixth - quality;
     const double branch_high = term > 0.0 ? 2.764e7 * width / g_sixth * term : 0.0;
-    const double flux = std::max(branch_low, branch_high);
+    const double flux        = std::max(branch_low, branch_high);
     if (!(flux > 0.0)) {
         return fail("обе ветви Biasi неположительны");
     }
@@ -231,19 +230,19 @@ QString calc_biasi(const QJsonObject& args) {
     if (pick_num(args, {"q_local_W_m2"}, local) && local > 0.0) {
         put_num(object, "DNBR", flux / local);
     }
-    object.insert(QStringLiteral("caution"),
-                  QString::fromUtf8(
-                      "Biasi: круглая равномерно гретая труба, примерно 0.3…14 МПа и 100…6000 кг/(м²·с). "
-                      "Для пучка ВВЭР не заменяет методику ОКБ «Гидропресс» и не годится как лицензионный DNBR"));
+    object.insert(
+        QStringLiteral("caution"),
+        QString::fromUtf8("Biasi: круглая равномерно гретая труба, примерно 0.3…14 МПа и 100…6000 кг/(м²·с). "
+                          "Для пучка ВВЭР не заменяет методику ОКБ «Гидропресс» и не годится как лицензионный DNBR"));
     return pack(object);
 }
 
 QString calc_saha(const QJsonObject& args) {
-    double pressure = 0;
+    double pressure    = 0;
     double temperature = 0;
-    double flux = 0;
-    double diameter = 0;
-    double mass_flux = 0;
+    double flux        = 0;
+    double diameter    = 0;
+    double mass_flux   = 0;
     if (!pick_num(args, {"p_MPa"}, pressure) || !pick_num(args, {"T_C"}, temperature) ||
         !pick_num(args, {"q_W_m2"}, flux) || !pick_num(args, {"d_m"}, diameter) || !pick_num(args, {"G"}, mass_flux)) {
         return fail("нужны p_MPa, T_C, q_W_m2, d_m, G");
@@ -267,7 +266,7 @@ QString calc_saha(const QJsonObject& args) {
     const double peclet = mass_flux * diameter * bulk.cp / bulk.thermal_conductivity;
     const double enthalpy_drop =
         peclet < 70000.0 ? 0.0022 * flux * diameter * bulk.cp / bulk.thermal_conductivity : flux / (0.0065 * mass_flux);
-    const double enthalpy = sat.liquid.enthalpy - enthalpy_drop;
+    const double enthalpy     = sat.liquid.enthalpy - enthalpy_drop;
     const undine::State onset = undine::if97::atPressureEnthalpy(pressure * 1.0e6, enthalpy);
     QJsonObject object;
     put_num(object, "Pe", peclet);
@@ -276,8 +275,9 @@ QString calc_saha(const QJsonObject& args) {
     if (onset.phase != undine::Phase::OutOfRange) {
         put_num(object, "T_osv_C", onset.temperature - 273.15);
     }
-    object.insert(QStringLiteral("note"),
-                  QString::fromUtf8("Саха–Зубер, начало значительного паросодержания. Pe<70000: Nu=455, иначе St=0.0065"));
+    object.insert(
+        QStringLiteral("note"),
+        QString::fromUtf8("Саха–Зубер, начало значительного паросодержания. Pe<70000: Nu=455, иначе St=0.0065"));
     return pack(object);
 }
 
@@ -299,9 +299,9 @@ QString calc_hom_drop(const QJsonObject& args) {
     if (!bad.isEmpty()) {
         return bad;
     }
-    const double viscosity = 1.0 / (mix.quality / mix.sat.vapor.viscosity + (1.0 - mix.quality) / mix.sat.liquid.viscosity);
-    const double density =
-        1.0 / (mix.quality / mix.sat.vapor.density + (1.0 - mix.quality) / mix.sat.liquid.density);
+    const double viscosity =
+        1.0 / (mix.quality / mix.sat.vapor.viscosity + (1.0 - mix.quality) / mix.sat.liquid.viscosity);
+    const double density  = 1.0 / (mix.quality / mix.sat.vapor.density + (1.0 - mix.quality) / mix.sat.liquid.density);
     const double reynolds = mix.mass_flux * mix.diameter / viscosity;
     const double lambda   = phase_lambda(reynolds);
     const double per_m    = lambda * mix.mass_flux * mix.mass_flux / (2.0 * mix.diameter * density);
@@ -324,10 +324,8 @@ QString calc_lockhart(const QJsonObject& args) {
     const double flux_v = mix.mass_flux * mix.quality;
     const double re_l   = flux_l * mix.diameter / mix.sat.liquid.viscosity;
     const double re_v   = flux_v * mix.diameter / mix.sat.vapor.viscosity;
-    const double drop_l =
-        phase_lambda(re_l) * flux_l * flux_l / (2.0 * mix.diameter * mix.sat.liquid.density);
-    const double drop_v =
-        phase_lambda(re_v) * flux_v * flux_v / (2.0 * mix.diameter * mix.sat.vapor.density);
+    const double drop_l = phase_lambda(re_l) * flux_l * flux_l / (2.0 * mix.diameter * mix.sat.liquid.density);
+    const double drop_v = phase_lambda(re_v) * flux_v * flux_v / (2.0 * mix.diameter * mix.sat.vapor.density);
     if (!(drop_v > 0.0)) {
         return fail("паровая составляющая перепада нулевая");
     }
@@ -347,20 +345,19 @@ QString calc_friedel(const QJsonObject& args) {
     if (!bad.isEmpty()) {
         return bad;
     }
-    const double re_liquid = mix.mass_flux * mix.diameter / mix.sat.liquid.viscosity;
-    const double re_vapor  = mix.mass_flux * mix.diameter / mix.sat.vapor.viscosity;
+    const double re_liquid  = mix.mass_flux * mix.diameter / mix.sat.liquid.viscosity;
+    const double re_vapor   = mix.mass_flux * mix.diameter / mix.sat.vapor.viscosity;
     const double friction_l = phase_lambda(re_liquid);
     const double friction_v = phase_lambda(re_vapor);
-    const double density =
-        1.0 / (mix.quality / mix.sat.vapor.density + (1.0 - mix.quality) / mix.sat.liquid.density);
-    const double energy = (1.0 - mix.quality) * (1.0 - mix.quality) +
-                          mix.quality * mix.quality * mix.sat.liquid.density * friction_v /
-                              (mix.sat.vapor.density * friction_l);
-    const double froude = mix.mass_flux * mix.mass_flux / (GRAVITY * mix.diameter * density * density);
-    const double weber  = mix.mass_flux * mix.mass_flux * mix.diameter / (density * mix.sat.surface_tension);
-    const double f_factor = std::pow(mix.quality, 0.78) * std::pow(1.0 - mix.quality, 0.224);
+    const double density = 1.0 / (mix.quality / mix.sat.vapor.density + (1.0 - mix.quality) / mix.sat.liquid.density);
+    const double energy  = (1.0 - mix.quality) * (1.0 - mix.quality) + mix.quality * mix.quality *
+                                                                          mix.sat.liquid.density * friction_v /
+                                                                          (mix.sat.vapor.density * friction_l);
+    const double froude          = mix.mass_flux * mix.mass_flux / (GRAVITY * mix.diameter * density * density);
+    const double weber           = mix.mass_flux * mix.mass_flux * mix.diameter / (density * mix.sat.surface_tension);
+    const double f_factor        = std::pow(mix.quality, 0.78) * std::pow(1.0 - mix.quality, 0.224);
     const double viscosity_ratio = mix.sat.vapor.viscosity / mix.sat.liquid.viscosity;
-    const double h_factor = std::pow(mix.sat.liquid.density / mix.sat.vapor.density, 0.91) *
+    const double h_factor        = std::pow(mix.sat.liquid.density / mix.sat.vapor.density, 0.91) *
                             std::pow(viscosity_ratio, 0.19) * std::pow(1.0 - viscosity_ratio, 0.7);
     if (!(mix.sat.surface_tension > 0.0) || !(froude > 0.0) || !(weber > 0.0)) {
         return fail("нет σ для Фриделя");
@@ -371,7 +368,8 @@ QString calc_friedel(const QJsonObject& args) {
     QJsonObject object;
     put_num(object, "phi_lo2", phi);
     put_length_drop(object, args, phi * liquid_only);
-    object.insert(QStringLiteral("note"), QString::fromUtf8("Friedel, 1979. Множитель к течению всей массы как жидкости"));
+    object.insert(QStringLiteral("note"),
+                  QString::fromUtf8("Friedel, 1979. Множитель к течению всей массы как жидкости"));
     return pack(object);
 }
 
@@ -412,13 +410,13 @@ QString calc_void_drift(const QJsonObject& args) {
     }
     double distribution = 1.2;
     pick_num(args, {"C0"}, distribution);
-    const double drift = 1.53 * std::pow(mix.sat.surface_tension * GRAVITY *
-                                             (mix.sat.liquid.density - mix.sat.vapor.density) /
-                                             (mix.sat.liquid.density * mix.sat.liquid.density),
-                                         0.25);
+    const double drift =
+        1.53 * std::pow(mix.sat.surface_tension * GRAVITY * (mix.sat.liquid.density - mix.sat.vapor.density) /
+                            (mix.sat.liquid.density * mix.sat.liquid.density),
+                        0.25);
     const double vapor_flux = mix.mass_flux * mix.quality / mix.sat.vapor.density;
-    const double mixture = mix.mass_flux * (mix.quality / mix.sat.vapor.density +
-                                            (1.0 - mix.quality) / mix.sat.liquid.density);
+    const double mixture =
+        mix.mass_flux * (mix.quality / mix.sat.vapor.density + (1.0 - mix.quality) / mix.sat.liquid.density);
     const double denominator = distribution * mixture + drift;
     QJsonObject object;
     put_num(object, "alpha", vapor_flux / denominator);
@@ -438,14 +436,14 @@ QString calc_nusselt_vert(const QJsonObject& args) {
     }
     undine::State film;
     undine::Saturation sat;
-    bool saturated = false;
+    bool saturated    = false;
     const QString bad = film_side(pressure, delta, film, sat, saturated);
     if (!bad.isEmpty()) {
         return bad;
     }
     const double latent = sat.vapor.enthalpy - sat.liquid.enthalpy;
     const double group  = film.density * (film.density - sat.vapor.density) * GRAVITY * latent *
-                        std::pow(film.thermal_conductivity, 3.0) / (film.viscosity * length * delta);
+                         std::pow(film.thermal_conductivity, 3.0) / (film.viscosity * length * delta);
     const double alpha = 0.943 * std::pow(group, 0.25);
     QJsonObject object;
     put_num(object, "alpha_W_m2K", alpha);
@@ -465,14 +463,14 @@ QString calc_nusselt_horiz(const QJsonObject& args) {
     }
     undine::State film;
     undine::Saturation sat;
-    bool saturated = false;
+    bool saturated    = false;
     const QString bad = film_side(pressure, delta, film, sat, saturated);
     if (!bad.isEmpty()) {
         return bad;
     }
     const double latent = sat.vapor.enthalpy - sat.liquid.enthalpy;
     const double group  = film.density * (film.density - sat.vapor.density) * GRAVITY * latent *
-                        std::pow(film.thermal_conductivity, 3.0) / (film.viscosity * diameter * delta);
+                         std::pow(film.thermal_conductivity, 3.0) / (film.viscosity * diameter * delta);
     double alpha = 0.729 * std::pow(group, 0.25);
     double rows  = 1;
     if (pick_num(args, {"n_rows"}, rows) && rows > 1.0) {
@@ -493,12 +491,12 @@ QString calc_shah(const QJsonObject& args) {
     if (!(reduced > 0.0) || !(mix.sat.liquid.prandtl() > 0.0)) {
         return fail("нет приведённого давления");
     }
-    const double reynolds = mix.mass_flux * mix.diameter / mix.sat.liquid.viscosity;
+    const double reynolds     = mix.mass_flux * mix.diameter / mix.sat.liquid.viscosity;
     const double liquid_alpha = 0.023 * std::pow(reynolds, 0.8) * std::pow(mix.sat.liquid.prandtl(), 0.4) *
                                 mix.sat.liquid.thermal_conductivity / mix.diameter;
-    const double factor = std::pow(1.0 - mix.quality, 0.8) +
-                          3.8 * std::pow(mix.quality, 0.76) * std::pow(1.0 - mix.quality, 0.04) /
-                              std::pow(reduced, 0.38);
+    const double factor = std::pow(1.0 - mix.quality, 0.8) + 3.8 * std::pow(mix.quality, 0.76) *
+                                                                 std::pow(1.0 - mix.quality, 0.04) /
+                                                                 std::pow(reduced, 0.38);
     QJsonObject object;
     put_num(object, "alpha_W_m2K", liquid_alpha * factor);
     put_num(object, "p_r", reduced);

@@ -1,10 +1,9 @@
 // Created by Vadim on 07.10.2026.
 
-#include "vessel/vessel-view.hpp"
-
 #include "undine/equilibrium.hpp"
 #include "undine/if97.hpp"
 #include "vessel/vessel-field.hpp"
+#include "vessel/vessel-view.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -75,14 +74,14 @@ void VesselView::seed_field() {
 }
 
 void VesselView::birth_bubble(Particle& bubble, const QRectF& glass, bool column) {
-    const float span   = column ? 0.62f + 0.48f * unit() : float(bubble_scale_);
-    const float radius = 1.4f + (3.8f + 5.6f * unit()) * span;
-    bubble.radius      = radius;
-    bubble.speed       = rise_speed(radius, glass.height());
-    bubble.drift       = (unit() - 0.5f) * (column ? 0.07f : 0.045f);
-    bubble.phase       = unit() * 6.2831853f;
-    bubble.life        = 1.0f;
-    bubble.fade        = 0.0f;
+    const float span       = column ? 0.62f + 0.48f * unit() : float(bubble_scale_);
+    const float radius     = 1.4f + (3.8f + 5.6f * unit()) * span;
+    bubble.radius          = radius;
+    bubble.speed           = rise_speed(radius, glass.height());
+    bubble.drift           = (unit() - 0.5f) * (column ? 0.07f : 0.045f);
+    bubble.phase           = unit() * 6.2831853f;
+    bubble.life            = 1.0f;
+    bubble.fade            = 0.0f;
     const float floor_y    = 0.97f;
     const float liquid_top = std::min(floor_y - 0.02f, float(surface_at(0.5, glass.height())) + 0.035f);
     if (column) {
@@ -102,14 +101,14 @@ void VesselView::birth_bubble(Particle& bubble, const QRectF& glass, bool column
 }
 
 void VesselView::place_drop(Particle& drop, const QRectF& glass, bool high) {
-    const float roll = unit();
-    drop.x           = 0.05f + 0.90f * unit();
-    drop.home        = high ? 0.62f * unit() : unit();
-    drop.phase       = roll * 6.2831853f;
-    drop.radius      = sized_drop(roll);
-    drop.life        = 0.08f + 0.75f * unit();
-    drop.drift       = (unit() - 0.5f) * 0.02f;
-    drop.fade        = 0.0f;
+    const float roll    = unit();
+    drop.x              = 0.05f + 0.90f * unit();
+    drop.home           = high ? 0.62f * unit() : unit();
+    drop.phase          = roll * 6.2831853f;
+    drop.radius         = sized_drop(roll);
+    drop.life           = 0.08f + 0.75f * unit();
+    drop.drift          = (unit() - 0.5f) * 0.02f;
+    drop.fade           = 0.0f;
     const float roof    = 0.035f;
     const float surface = float(surface_rest(drop.x, glass.height()));
     const float room    = std::max(0.04f, surface - roof - 0.03f);

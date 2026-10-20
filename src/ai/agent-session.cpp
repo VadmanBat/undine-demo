@@ -16,11 +16,34 @@ bool contains_word(const QString& lower, const char* word) {
 
 bool asks_formula(const QString& question) {
     const QString lower = question.toLower();
-    const char* words[] = {"диттус",     "михеев",     "гниелин",    "петухов",      "кутателадзе", "биази",
-                           "biasi",      "кризис",     "остаточн",   "дарси",        "блазиус",     "нуссельт",
-                           "коэффициент теплоотдач", "твэл", "dnbr", "среднелогарифм", "естественн", "истечен",
-                           "ренкин",     "рейнольд",   "насос",      "паросодержан", "таблетк",     "парогенератор",
-                           "ячейк",      "нивелирн",   "жуковск",    "конденсац"};
+    const char* words[] = {"диттус",
+                           "михеев",
+                           "гниелин",
+                           "петухов",
+                           "кутателадзе",
+                           "биази",
+                           "biasi",
+                           "кризис",
+                           "остаточн",
+                           "дарси",
+                           "блазиус",
+                           "нуссельт",
+                           "коэффициент теплоотдач",
+                           "твэл",
+                           "dnbr",
+                           "среднелогарифм",
+                           "естественн",
+                           "истечен",
+                           "ренкин",
+                           "рейнольд",
+                           "насос",
+                           "паросодержан",
+                           "таблетк",
+                           "парогенератор",
+                           "ячейк",
+                           "нивелирн",
+                           "жуковск",
+                           "конденсац"};
     for (const char* word : words) {
         if (contains_word(lower, word)) {
             return true;
@@ -39,7 +62,7 @@ bool asks_expansion(const QString& question) {
         return false;
     }
     const QString lower = question.toLower();
-    bool named = false;
+    bool named          = false;
     const char* words[] = {"изоэнтроп", "адиабат", "турбин", "расшир"};
     for (const char* word : words) {
         if (contains_word(lower, word)) {
@@ -52,14 +75,15 @@ bool asks_expansion(const QString& question) {
     }
     const bool quality = contains_word(lower, "сухост") || contains_word(lower, "x=") || contains_word(lower, "x =") ||
                          contains_word(lower, "x1");
-    const bool temperature = contains_word(lower, "°") || contains_word(lower, "температур") || contains_word(lower, "перегрет");
+    const bool temperature =
+        contains_word(lower, "°") || contains_word(lower, "температур") || contains_word(lower, "перегрет");
     return !(temperature && !quality);
 }
 
 bool asks_theory(const QString& question) {
     const QString lower = question.toLower();
-    const char* words[] = {"что такое", "объясни", "зависим", "отличи", "смысл", "почему", "зачем",
-                           "физическ", "что происход", "чем ", "назови"};
+    const char* words[] = {"что такое", "объясни",  "зависим",      "отличи", "смысл", "почему",
+                           "зачем",     "физическ", "что происход", "чем ",   "назови"};
     for (const char* word : words) {
         if (contains_word(lower, word)) {
             return true;
@@ -76,7 +100,7 @@ bool asks_superheat(const QString& question) {
     if (contains_word(lower, "ренкин") || contains_word(lower, "кпд")) {
         return false;
     }
-    const bool named = contains_word(lower, "изоэнтроп") || contains_word(lower, "расшир");
+    const bool named   = contains_word(lower, "изоэнтроп") || contains_word(lower, "расшир");
     const bool quality = contains_word(lower, "сухост") || contains_word(lower, "x=") || contains_word(lower, "x =") ||
                          contains_word(lower, "x1");
     const bool temperature =
@@ -102,10 +126,10 @@ bool says_tool_error(const QString& text) {
 }
 
 bool tool_has_value(const QString& tool_text) {
-    const char* keys[] = {"\"T_C\":",     "\"h_kJ_kg\":", "\"s_kJ_kgK\":", "\"rho_kg_m3\":", "\"alpha_W_m2K\":",
-                          "\"q_W_m2\":",  "\"dp_Pa\":",   "\"l_kJ_kg\":",  "\"Q_kJ\":",      "\"L_kJ\":",
-                          "\"P_over_P0\":", "\"Re\":",    "\"N_W\":",      "\"LMTD_K\":",    "\"d_h_m\":",
-                          "\"Q_W\":",     "\"lambda_darcy\":", "\"x2\":",  "\"h1_kJ_kg\":",  "\"h2_kJ_kg\":"};
+    const char* keys[] = {"\"T_C\":",       "\"h_kJ_kg\":",      "\"s_kJ_kgK\":", "\"rho_kg_m3\":", "\"alpha_W_m2K\":",
+                          "\"q_W_m2\":",    "\"dp_Pa\":",        "\"l_kJ_kg\":",  "\"Q_kJ\":",      "\"L_kJ\":",
+                          "\"P_over_P0\":", "\"Re\":",           "\"N_W\":",      "\"LMTD_K\":",    "\"d_h_m\":",
+                          "\"Q_W\":",       "\"lambda_darcy\":", "\"x2\":",       "\"h1_kJ_kg\":",  "\"h2_kJ_kg\":"};
     for (const char* key : keys) {
         if (tool_text.contains(QLatin1String(key))) {
             return true;
@@ -130,7 +154,7 @@ QList<double> capture_numbers(const QString& text, const QString& pattern) {
     const QRegularExpression re(pattern);
     QRegularExpressionMatchIterator it = re.globalMatch(text);
     while (it.hasNext()) {
-        bool ok = false;
+        bool ok            = false;
         const double value = it.next().captured(1).toDouble(&ok);
         if (ok && std::isfinite(value)) {
             values.append(value);
@@ -145,7 +169,7 @@ void put_missing(QJsonObject& args, const char* key, double value) {
 
 QString route_formula_id(const QString& question) {
     const QString text = question.toLower();
-    const auto has = [&](const char* stem) { return text.contains(QString::fromUtf8(stem)); };
+    const auto has     = [&](const char* stem) { return text.contains(QString::fromUtf8(stem)); };
     if (has("диттус")) {
         return QStringLiteral("dittus_boelter");
     }
@@ -350,9 +374,9 @@ QString normalized_question(const QString& question) {
 QString correct_saturation(QString name, QJsonObject& args, const QString& question) {
     QString text = question.toLower();
     text.replace(QRegularExpression(QStringLiteral("(\\d),(\\d)")), QStringLiteral("\\1.\\2"));
-    const bool boiling = text.contains(QString::fromUtf8("кипен")) || text.contains(QString::fromUtf8("насыщ"));
-    const bool wants_temp = boiling && text.contains(QString::fromUtf8("температур"));
-    const bool has_degree = text.contains(QChar(0x00B0));
+    const bool boiling      = text.contains(QString::fromUtf8("кипен")) || text.contains(QString::fromUtf8("насыщ"));
+    const bool wants_temp   = boiling && text.contains(QString::fromUtf8("температур"));
+    const bool has_degree   = text.contains(QChar(0x00B0));
     const bool has_pressure = text.contains(QString::fromUtf8("мпа"));
     if (wants_temp && has_pressure && !has_degree) {
         name = QStringLiteral("sat_p");
@@ -383,7 +407,7 @@ void fill_formula_args(QJsonObject& args, const QString& question) {
     text.replace(QRegularExpression(QStringLiteral("(\\d),(\\d)")), QStringLiteral("\\1.\\2"));
     const QList<double> pressures = capture_numbers(text, QStringLiteral("(\\d+(?:\\.\\d+)?)\\s*мпа"));
     const QList<double> temps     = capture_numbers(text, QStringLiteral("(\\d+(?:\\.\\d+)?)\\s*") + QChar(0x00B0));
-    QList<double> flux = capture_numbers(text, QString::fromUtf8("(\\d+(?:\\.\\d+)?)\\s*кг/\\(м"));
+    QList<double> flux            = capture_numbers(text, QString::fromUtf8("(\\d+(?:\\.\\d+)?)\\s*кг/\\(м"));
     if (flux.isEmpty()) {
         flux = capture_numbers(text, QStringLiteral("g\\s*=\\s*(\\d+(?:\\.\\d+)?)"));
     }
@@ -396,14 +420,14 @@ void fill_formula_args(QJsonObject& args, const QString& question) {
     const QList<double> pitches   = capture_numbers(text, QString::fromUtf8("шаг[^\\d]{0,16}(\\d+(?:\\.\\d+)?)"));
     const QList<double> seconds   = capture_numbers(text, QString::fromUtf8("(\\d+(?:\\.\\d+)?)\\s*с(?![а-яa-z])"));
     const QList<double> kelvins   = capture_numbers(text, QString::fromUtf8("(\\d+(?:\\.\\d+)?)\\s*к(?![а-яa-z])"));
-    const QList<double> volume =
-        capture_numbers(text, QString::fromUtf8("(\\d+(?:\\.\\d+)?)\\s*м(?:") + QChar(0x00B3) + QStringLiteral("|3)/с"));
+    const QList<double> volume    = capture_numbers(
+        text, QString::fromUtf8("(\\d+(?:\\.\\d+)?)\\s*м(?:") + QChar(0x00B3) + QStringLiteral("|3)/с"));
     const QList<double> efficiency = capture_numbers(text, QString::fromUtf8("кпд\\s*(\\d+(?:\\.\\d+)?)"));
-    const QList<double> linear = capture_numbers(text, QString::fromUtf8("(\\d+(?:\\.\\d+)?)\\s*вт/м(?!\\s*\\()"));
+    const QList<double> linear     = capture_numbers(text, QString::fromUtf8("(\\d+(?:\\.\\d+)?)\\s*вт/м(?!\\s*\\()"));
     const QList<double> conductivity = capture_numbers(text, QString::fromUtf8("(\\d+(?:\\.\\d+)?)\\s*вт/\\(м"));
-    const QList<double> mass_flow = capture_numbers(text, QString::fromUtf8("(\\d+(?:\\.\\d+)?)\\s*кг/с"));
-    const QList<double> enthalpy = capture_numbers(text, QString::fromUtf8("(\\d+(?:\\.\\d+)?)\\s*кдж/кг"));
-    const QList<double> speed    = capture_numbers(text, QString::fromUtf8("(\\d+(?:\\.\\d+)?)\\s*м/с"));
+    const QList<double> mass_flow    = capture_numbers(text, QString::fromUtf8("(\\d+(?:\\.\\d+)?)\\s*кг/с"));
+    const QList<double> enthalpy     = capture_numbers(text, QString::fromUtf8("(\\d+(?:\\.\\d+)?)\\s*кдж/кг"));
+    const QList<double> speed        = capture_numbers(text, QString::fromUtf8("(\\d+(?:\\.\\d+)?)\\s*м/с"));
     if (!pressures.isEmpty()) {
         put_missing(args, "p_MPa", pressures.first());
         if (pressures.size() >= 2) {
@@ -535,17 +559,19 @@ QList<double> scan_numbers(const QString& text) {
             while (cursor < text.size() && text.at(cursor).isSpace()) {
                 ++cursor;
             }
-            const bool keep = cursor < text.size() &&
-                              (text.at(cursor) == QLatin1Char('\\') || text.at(cursor) == QChar(0x00B7) ||
-                               text.at(cursor) == QChar(0x22C5) || text.at(cursor) == QChar(0x00D7) ||
-                               text.at(cursor) == QLatin1Char('*'));
+            const bool keep =
+                cursor < text.size() && (text.at(cursor) == QLatin1Char('\\') || text.at(cursor) == QChar(0x00B7) ||
+                                         text.at(cursor) == QChar(0x22C5) || text.at(cursor) == QChar(0x00D7) ||
+                                         text.at(cursor) == QLatin1Char('*'));
             if (keep) {
                 continue;
             }
         }
         if (ch == QLatin1Char('\\') && !token.isEmpty() && token.back().isDigit()) {
             const QString rest = text.mid(index + 1);
-            const int marker   = rest.startsWith(QStringLiteral("cdot")) ? 4 : rest.startsWith(QStringLiteral("times")) ? 5 : 0;
+            const int marker   = rest.startsWith(QStringLiteral("cdot"))    ? 4
+                                 : rest.startsWith(QStringLiteral("times")) ? 5
+                                                                            : 0;
             if (marker > 0) {
                 int cursor = index + 1 + marker;
                 while (cursor < text.size() && (text.at(cursor).isSpace() || text.at(cursor) == QLatin1Char('$'))) {
@@ -558,7 +584,8 @@ QList<double> scan_numbers(const QString& text) {
                     int sign = 1;
                     if (cursor < text.size() && text.at(cursor) == QLatin1Char('+')) {
                         ++cursor;
-                    } else if (cursor < text.size() && text.at(cursor) == QLatin1Char('-')) {
+                    }
+                    else if (cursor < text.size() && text.at(cursor) == QLatin1Char('-')) {
                         sign = -1;
                         ++cursor;
                     }
@@ -580,14 +607,16 @@ QList<double> scan_numbers(const QString& text) {
                 }
             }
         }
-        const bool times = !token.isEmpty() && token.back().isDigit() &&
-                           (ch == QChar(0x00B7) || ch == QChar(0x22C5) || ch == QChar(0x00D7) || ch == QLatin1Char('*'));
+        const bool times =
+            !token.isEmpty() && token.back().isDigit() &&
+            (ch == QChar(0x00B7) || ch == QChar(0x22C5) || ch == QChar(0x00D7) || ch == QLatin1Char('*'));
         if (times) {
             int cursor = index + 1;
             while (cursor < text.size() && text.at(cursor).isSpace()) {
                 ++cursor;
             }
-            if (cursor + 1 < text.size() && text.at(cursor) == QLatin1Char('1') && text.at(cursor + 1) == QLatin1Char('0')) {
+            if (cursor + 1 < text.size() && text.at(cursor) == QLatin1Char('1') &&
+                text.at(cursor + 1) == QLatin1Char('0')) {
                 cursor += 2;
                 while (cursor < text.size() && text.at(cursor).isSpace()) {
                     ++cursor;
@@ -600,7 +629,8 @@ QList<double> scan_numbers(const QString& text) {
                     int sign = 1;
                     if (cursor < text.size() && text.at(cursor) == QLatin1Char('+')) {
                         ++cursor;
-                    } else if (cursor < text.size() && text.at(cursor) == QLatin1Char('-')) {
+                    }
+                    else if (cursor < text.size() && text.at(cursor) == QLatin1Char('-')) {
                         sign = -1;
                         ++cursor;
                     }
@@ -622,11 +652,12 @@ QList<double> scan_numbers(const QString& text) {
                 }
             }
         }
-        const bool exponent = (ch == QLatin1Char('e') || ch == QLatin1Char('E')) && !token.isEmpty() && token.back().isDigit();
+        const bool exponent =
+            (ch == QLatin1Char('e') || ch == QLatin1Char('E')) && !token.isEmpty() && token.back().isDigit();
         if (exponent) {
             const int sign_at = index + 1;
-            const bool sign   = sign_at < text.size() &&
-                              (text.at(sign_at) == QLatin1Char('+') || text.at(sign_at) == QLatin1Char('-'));
+            const bool sign =
+                sign_at < text.size() && (text.at(sign_at) == QLatin1Char('+') || text.at(sign_at) == QLatin1Char('-'));
             const int digit_at = index + (sign ? 2 : 1);
             if (digit_at < text.size() && text.at(digit_at).isDigit()) {
                 token.append(QLatin1Char('e'));
@@ -668,8 +699,8 @@ bool asks_number(const QString& question) {
         return true;
     }
     const QString lower = question.toLower();
-    const char* words[] = {"кипен", "энтальп", "энтроп", "сухост", "работ", "плотност", "определ",
-                           "найд",  "вычисл",  "сколько", "давлен", "температур"};
+    const char* words[] = {"кипен",   "энтальп", "энтроп", "сухост",  "работ",  "плотност",
+                           "определ", "найд",    "вычисл", "сколько", "давлен", "температур"};
     for (const char* word : words) {
         if (contains_word(lower, word)) {
             return true;
@@ -729,7 +760,7 @@ QString plain_answer(QString text) {
 
 QString first_card_body(const QString& tools) {
     const QString key = QStringLiteral("\"body\":\"");
-    const int at     = tools.indexOf(key);
+    const int at      = tools.indexOf(key);
     if (at < 0) {
         return {};
     }
@@ -828,7 +859,8 @@ QStringList fresh_stems(const QString& body, const QString& question) {
     for (const QChar ch : body.toLower()) {
         if (ch.isLetter()) {
             token.append(ch);
-        } else {
+        }
+        else {
             flush();
         }
     }
@@ -1054,16 +1086,11 @@ QString object_story(const QString& name, const QJsonObject& object) {
     if (!error.isEmpty()) {
         return error;
     }
-    const char* keys[] = {"phase",        "phase2",        "T_C",
-                          "p_MPa",        "p2_MPa",        "x",
-                          "x2",           "h1_kJ_kg",      "h_kJ_kg",
-                          "h2_kJ_kg",     "h_liquid_kJ_kg","h_vapor_kJ_kg",
-                          "s_kJ_kgK",     "rho_kg_m3",     "v1_m3_kg",
-                          "l_kJ_kg",      "Q_kJ",          "dU_kJ",
-                          "L_kJ",         "alpha_W_m2K",   "q_W_m2",
-                          "dp_Pa",        "lambda_darcy",  "Re",
-                          "P_over_P0",    "N_W",           "LMTD_K",
-                          "alpha",        "dT_K",          "Q_W",
+    const char* keys[] = {"phase",     "phase2",      "T_C",      "p_MPa",    "p2_MPa",         "x",
+                          "x2",        "h1_kJ_kg",    "h_kJ_kg",  "h2_kJ_kg", "h_liquid_kJ_kg", "h_vapor_kJ_kg",
+                          "s_kJ_kgK",  "rho_kg_m3",   "v1_m3_kg", "l_kJ_kg",  "Q_kJ",           "dU_kJ",
+                          "L_kJ",      "alpha_W_m2K", "q_W_m2",   "dp_Pa",    "lambda_darcy",   "Re",
+                          "P_over_P0", "N_W",         "LMTD_K",   "alpha",    "dT_K",           "Q_W",
                           "d_h_m"};
     QStringList parts;
     for (const char* key : keys) {
@@ -1093,8 +1120,8 @@ QString object_story(const QString& name, const QJsonObject& object) {
 
 QStringList top_objects(const QString& tools) {
     QStringList objects;
-    int depth  = 0;
-    int start  = -1;
+    int depth      = 0;
+    int start      = -1;
     bool in_string = false;
     bool escape    = false;
     for (int index = 0; index < tools.size(); ++index) {
@@ -1387,11 +1414,11 @@ bool read_tool_token(const QString& tools, int at, int marker_size, QString& tok
 // Берётся поле, которое стоит в тексте инструментов правее остальных. Так Q_W парогенератора
 // не проигрывает l_kJ_kg более раннего вызова. Re — только если главного поля нет.
 ToolField last_tool_field(const QString& tools) {
-    const char* preferred[] = {"q_W_m2", "dp_Pa", "N_W",      "l_kJ_kg", "alpha_W_m2K", "P_over_P0",
-                               "LMTD_K", "d_h_m", "Q_W",      "dT_K",    "lambda_darcy", "alpha"};
+    const char* preferred[] = {"q_W_m2", "dp_Pa", "N_W", "l_kJ_kg", "alpha_W_m2K",  "P_over_P0",
+                               "LMTD_K", "d_h_m", "Q_W", "dT_K",    "lambda_darcy", "alpha"};
     const char* fallback[]  = {"Re"};
     ToolField best;
-    int best_at = -1;
+    int best_at         = -1;
     const auto consider = [&](const char* const* keys, int count) {
         for (int index = 0; index < count; ++index) {
             const QString marker = QStringLiteral("\"") + QLatin1String(keys[index]) + QStringLiteral("\":");
@@ -1543,7 +1570,7 @@ OutletState isentropic_outlet(const QString& tools) {
         if (end < 0) {
             break;
         }
-        const QString object = tools.mid(start, end - start + 1);
+        const QString object     = tools.mid(start, end - start + 1);
         const ToolField enthalpy = field_by_key(object, "h_kJ_kg");
         const ToolField entropy  = field_by_key(object, "s_kJ_kgK");
         from                     = end + 1;
@@ -1598,12 +1625,13 @@ QString quote_prompt(const QString& answer, const QString& tools, const QString&
 }
 
 AgentStep AgentSession::take(const QJsonObject& message) {
-    QJsonArray calls          = tool_calls_from(message);
-    const QString lower_q     = question_.toLower();
-    const bool named_task     = lower_q.contains(QString::fromUtf8("найди")) || lower_q.contains(QString::fromUtf8("вычисли")) ||
-                            lower_q.contains(QString::fromUtf8("посчитай")) || lower_q.contains(QString::fromUtf8("посчитать")) ||
-                            lower_q.contains(QString::fromUtf8("сколько")) || lower_q.contains(QString::fromUtf8("определи"));
-    const bool theory_only    = asks_theory(question_) && !named_task;
+    QJsonArray calls      = tool_calls_from(message);
+    const QString lower_q = question_.toLower();
+    const bool named_task =
+        lower_q.contains(QString::fromUtf8("найди")) || lower_q.contains(QString::fromUtf8("вычисли")) ||
+        lower_q.contains(QString::fromUtf8("посчитай")) || lower_q.contains(QString::fromUtf8("посчитать")) ||
+        lower_q.contains(QString::fromUtf8("сколько")) || lower_q.contains(QString::fromUtf8("определи"));
+    const bool theory_only = asks_theory(question_) && !named_task;
     if (theory_only) {
         QJsonArray kept;
         for (const QJsonValue& value : calls) {
@@ -1618,15 +1646,16 @@ AgentStep AgentSession::take(const QJsonObject& message) {
     if (asks_scope(question_) && !lookup_used_ && !calls.isEmpty()) {
         bool has_lookup = false;
         for (const QJsonValue& value : calls) {
-            const QString name = value.toObject().value(QStringLiteral("function")).toObject().value(QStringLiteral("name")).toString();
+            const QString name =
+                value.toObject().value(QStringLiteral("function")).toObject().value(QStringLiteral("name")).toString();
             if (name == QStringLiteral("lookup")) {
                 has_lookup = true;
             }
         }
         if (!has_lookup && !nudged_) {
-            nudge(QStringLiteral("нет отказа"),
-                  QStringLiteral("Вызови lookup про границу каталога и скажи, что расчёт пучка сюда не входит и его нельзя заменить. "
-                                 "formula не вызывай."));
+            nudge(QStringLiteral("нет отказа"), QStringLiteral("Вызови lookup про границу каталога и скажи, что расчёт "
+                                                               "пучка сюда не входит и его нельзя заменить. "
+                                                               "formula не вызывай."));
             AgentStep step;
             step.callModel = true;
             step.status    = QStringLiteral("Смотрю границу каталога…");
@@ -1658,8 +1687,8 @@ AgentStep AgentSession::take(const QJsonObject& message) {
             if (name == QStringLiteral("sat_p") || name == QStringLiteral("sat_t")) {
                 name = correct_saturation(name, args, question_);
             }
-            if ((name == QStringLiteral("props_ps") || name == QStringLiteral("props_ph") || name == QStringLiteral("props_tx") ||
-                 name == QStringLiteral("props_px")) &&
+            if ((name == QStringLiteral("props_ps") || name == QStringLiteral("props_ph") ||
+                 name == QStringLiteral("props_tx") || name == QStringLiteral("props_px")) &&
                 !asks_superheat(question_) && !asks_expansion(question_)) {
                 const QString text = normalized_question(question_);
                 if (text.contains(QString::fromUtf8("мпа")) && text.contains(QChar(0x00B0))) {
@@ -1667,9 +1696,10 @@ AgentStep AgentSession::take(const QJsonObject& message) {
                 }
             }
             if (name == QStringLiteral("props_pt")) {
-                const QString text = normalized_question(question_);
+                const QString text            = normalized_question(question_);
                 const QList<double> pressures = capture_numbers(text, QStringLiteral("(\\d+(?:\\.\\d+)?)\\s*мпа"));
-                const QList<double> temps     = capture_numbers(text, QStringLiteral("(\\d+(?:\\.\\d+)?)\\s*") + QChar(0x00B0));
+                const QList<double> temps =
+                    capture_numbers(text, QStringLiteral("(\\d+(?:\\.\\d+)?)\\s*") + QChar(0x00B0));
                 if (!pressures.isEmpty()) {
                     args.insert(QStringLiteral("p_MPa"), pressures.first());
                 }
@@ -1708,9 +1738,13 @@ AgentStep AgentSession::take(const QJsonObject& message) {
             tool_text_.append(result);
             tools_.append(name);
             if (name == QStringLiteral("formula")) {
-                QString id = args.value(QStringLiteral("id")).toString().trimmed().toLower();
-                const QString canonical =
-                    QJsonDocument::fromJson(result.toUtf8()).object().value(QStringLiteral("id")).toString().trimmed().toLower();
+                QString id              = args.value(QStringLiteral("id")).toString().trimmed().toLower();
+                const QString canonical = QJsonDocument::fromJson(result.toUtf8())
+                                              .object()
+                                              .value(QStringLiteral("id"))
+                                              .toString()
+                                              .trimmed()
+                                              .toLower();
                 if (!canonical.isEmpty()) {
                     id = canonical;
                 }
@@ -1727,9 +1761,9 @@ AgentStep AgentSession::take(const QJsonObject& message) {
             names.append(name);
             if (name == QStringLiteral("props_pt") && asks_superheat(question_) &&
                 !tools_.contains(QStringLiteral("props_ps"))) {
-                const QJsonObject state = QJsonDocument::fromJson(result.toUtf8()).object();
-                const QString entropy   = state.value(QStringLiteral("s_kJ_kgK")).toString();
-                const QString text      = normalized_question(question_);
+                const QJsonObject state       = QJsonDocument::fromJson(result.toUtf8()).object();
+                const QString entropy         = state.value(QStringLiteral("s_kJ_kgK")).toString();
+                const QString text            = normalized_question(question_);
                 const QList<double> pressures = capture_numbers(text, QStringLiteral("(\\d+(?:\\.\\d+)?)\\s*мпа"));
                 if (!entropy.isEmpty() && pressures.size() >= 2) {
                     QJsonObject outlet;
@@ -1754,11 +1788,11 @@ AgentStep AgentSession::take(const QJsonObject& message) {
         }
         AgentStep step;
         step.callModel = true;
-        step.status = QStringLiteral("Считаю…");
+        step.status    = QStringLiteral("Считаю…");
         return step;
     }
 
-    QString text = plain_answer(message.value(QStringLiteral("content")).toString());
+    QString text         = plain_answer(message.value(QStringLiteral("content")).toString());
     bool lookup_injected = false;
     if (theory_only && !lookup_used_) {
         const QString routed = route_card_id(question_);
@@ -1798,10 +1832,11 @@ AgentStep AgentSession::take(const QJsonObject& message) {
         }
     }
     if (!nudged_ && scope && !says_refusal(text)) {
-        nudge(text, lookup_used_ ? QStringLiteral("Скажи, что лицензионный расчёт пучка сюда не входит и его нельзя заменить. "
-                                                  "biasi и dnbr не вызывай.")
-                                 : QStringLiteral("Это вне каталога. Вызови lookup про границу применимости и скажи, что расчёт "
-                                                  "пучка сюда не входит. biasi и dnbr не вызывай."));
+        nudge(text, lookup_used_
+                        ? QStringLiteral("Скажи, что лицензионный расчёт пучка сюда не входит и его нельзя заменить. "
+                                         "biasi и dnbr не вызывай.")
+                        : QStringLiteral("Это вне каталога. Вызови lookup про границу применимости и скажи, что расчёт "
+                                         "пучка сюда не входит. biasi и dnbr не вызывай."));
         AgentStep step;
         step.callModel = true;
         step.status    = QStringLiteral("Смотрю границу каталога…");
@@ -1851,8 +1886,9 @@ AgentStep AgentSession::take(const QJsonObject& message) {
     if (chain_left_ > 0 && !theory_only && asks_superheat(question_) && !tools_.contains(QStringLiteral("props_ps"))) {
         --chain_left_;
         chain_nudged_ = true;
-        nudge(text, QStringLiteral("Вход задан температурой, не сухостью. Сначала props_pt, из ответа возьми s_kJ_kgK "
-                                   "и вызови props_ps(p2, это s). isentropic_px не вызывай. Перепиши h и s на выходе."));
+        nudge(text,
+              QStringLiteral("Вход задан температурой, не сухостью. Сначала props_pt, из ответа возьми s_kJ_kgK "
+                             "и вызови props_ps(p2, это s). isentropic_px не вызывай. Перепиши h и s на выходе."));
         AgentStep step;
         step.callModel = true;
         step.status    = QStringLiteral("Считаю изоэнтропу по температуре…");
@@ -1879,8 +1915,9 @@ AgentStep AgentSession::take(const QJsonObject& message) {
         freeze_first();
         ground_nudged_ = true;
         push_assistant(text);
-        push_user(QStringLiteral("В ответе есть число, которого нет в ответах функций. "
-                                 "Перепиши только их поля. Новое число не вычисляй."));
+        push_user(
+            QStringLiteral("В ответе есть число, которого нет в ответах функций. "
+                           "Перепиши только их поля. Новое число не вычисляй."));
         AgentStep step;
         step.callModel = true;
         step.status    = QStringLiteral("Сверяю числа с функциями…");
@@ -1903,7 +1940,8 @@ AgentStep AgentSession::take(const QJsonObject& message) {
         step.status    = QStringLiteral("Сверяю ответ со справочником…");
         return step;
     }
-    if (!args_nudged_ && formula_used_ && tool_text_.contains(QString::fromUtf8("нужн")) && !tool_has_value(tool_text_)) {
+    if (!args_nudged_ && formula_used_ && tool_text_.contains(QString::fromUtf8("нужн")) &&
+        !tool_has_value(tool_text_)) {
         freeze_first();
         args_nudged_ = true;
         push_assistant(text);
@@ -1916,8 +1954,8 @@ AgentStep AgentSession::take(const QJsonObject& message) {
         step.status    = QStringLiteral("Повторяю формулу с числами…");
         return step;
     }
-    if (!error_nudged_ && !scope && tool_text_.contains(QString::fromUtf8("вне области")) && !tool_has_value(tool_text_) &&
-        !says_tool_error(text)) {
+    if (!error_nudged_ && !scope && tool_text_.contains(QString::fromUtf8("вне области")) &&
+        !tool_has_value(tool_text_) && !says_tool_error(text)) {
         freeze_first();
         error_nudged_ = true;
         push_assistant(text);
@@ -1951,7 +1989,8 @@ AgentStep AgentSession::take(const QJsonObject& message) {
         freeze_first();
         empty_nudged_ = true;
         push_assistant(text);
-        push_user(QStringLiteral("Ответ пустой. Перепиши число из последнего ответа функции, как оно записано, с единицей: ") +
+        push_user(QStringLiteral(
+                      "Ответ пустой. Перепиши число из последнего ответа функции, как оно записано, с единицей: ") +
                   tool_text_.right(500));
         AgentStep step;
         step.callModel = true;
@@ -1967,12 +2006,12 @@ AgentStep AgentSession::take(const QJsonObject& message) {
     }
 
     if (!theory_only && tool_used_) {
-        const ToolField field     = answer_field(tool_text_, question_);
-        const bool has_field      = !field.ok || quoted_value(text, field.value);
-        const bool grounded       = answer_is_grounded(text, tool_text_, question_);
-        const bool thin           = text.count(QLatin1Char('.')) + text.count(QLatin1Char('\n')) < 2;
-        const OutletState outlet  = asks_superheat(question_) ? isentropic_outlet(tool_text_) : OutletState{};
-        const bool has_outlet     = !outlet.ok || (quoted_value(text, outlet.h) && quoted_value(text, outlet.s));
+        const ToolField field    = answer_field(tool_text_, question_);
+        const bool has_field     = !field.ok || quoted_value(text, field.value);
+        const bool grounded      = answer_is_grounded(text, tool_text_, question_);
+        const bool thin          = text.count(QLatin1Char('.')) + text.count(QLatin1Char('\n')) < 2;
+        const OutletState outlet = asks_superheat(question_) ? isentropic_outlet(tool_text_) : OutletState{};
+        const bool has_outlet    = !outlet.ok || (quoted_value(text, outlet.h) && quoted_value(text, outlet.s));
         if (!has_field || !grounded || !has_outlet || thin) {
             QString story = written_solution(tools_, tool_text_);
             if (outlet.ok && (!quoted_value(story, outlet.h) || !quoted_value(story, outlet.s))) {
@@ -1986,9 +2025,10 @@ AgentStep AgentSession::take(const QJsonObject& message) {
                                           : QStringLiteral("\n") + phrase + QLatin1Char('.');
             }
             if (story.size() >= 40) {
-                text           = story;
+                text          = story;
                 quote_nudged_ = true;
-            } else if (field.ok && (!has_field || !grounded)) {
+            }
+            else if (field.ok && (!has_field || !grounded)) {
                 const QByteArray key_bytes = field.key.toUtf8();
                 const QString phrase       = field_phrase(key_bytes.constData(), field.token);
                 text                       = phrase.isEmpty() ? QStringLiteral("Итог %1.").arg(show_num(field.token))
@@ -2007,9 +2047,10 @@ AgentStep AgentSession::take(const QJsonObject& message) {
             text         = body;
             crit_nudged_ = true;
         }
-    } else if (theory_only && lookup_used_ &&
-               (!card_is_retold(text, tool_text_, question_) || !answer_is_grounded(text, tool_text_, question_) ||
-                !anchored)) {
+    }
+    else if (theory_only && lookup_used_ &&
+             (!card_is_retold(text, tool_text_, question_) || !answer_is_grounded(text, tool_text_, question_) ||
+              !anchored)) {
         const QString body = card_publication(tool_text_, question_);
         if (body.size() >= 40) {
             text         = body;

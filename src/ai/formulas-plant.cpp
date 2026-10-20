@@ -37,7 +37,7 @@ QString calc_lmtd(const QJsonObject& args) {
 }
 
 QString calc_ntu(const QJsonObject& args) {
-    double ntu = 0;
+    double ntu   = 0;
     double ratio = 0;
     if (!pick_num(args, {"NTU"}, ntu) || !(ntu >= 0.0)) {
         return fail("нужно NTU >= 0");
@@ -48,19 +48,22 @@ QString calc_ntu(const QJsonObject& args) {
     }
     const bool evaporator = kind.contains(QStringLiteral("evap")) || kind.contains(QString::fromUtf8("кип")) ||
                             kind.contains(QString::fromUtf8("конден"));
-    const bool parallel = kind.contains(QStringLiteral("par")) || kind.contains(QString::fromUtf8("прям"));
+    const bool parallel  = kind.contains(QStringLiteral("par")) || kind.contains(QString::fromUtf8("прям"));
     double effectiveness = 0;
     if (evaporator) {
         effectiveness = 1.0 - std::exp(-ntu);
-    } else {
+    }
+    else {
         if (!pick_num(args, {"Cr"}, ratio) || ratio < 0.0 || ratio > 1.0) {
             return fail("нужно Cr = Cmin/Cmax от 0 до 1");
         }
         if (parallel) {
             effectiveness = (1.0 - std::exp(-ntu * (1.0 + ratio))) / (1.0 + ratio);
-        } else if (std::abs(ratio - 1.0) < 1.0e-8) {
+        }
+        else if (std::abs(ratio - 1.0) < 1.0e-8) {
             effectiveness = ntu / (1.0 + ntu);
-        } else {
+        }
+        else {
             const double exponent = std::exp(-ntu * (1.0 - ratio));
             effectiveness         = (1.0 - exponent) / (1.0 - ratio * exponent);
         }
@@ -83,8 +86,8 @@ QString calc_tube_u(const QJsonObject& args) {
         return fail("нужны d_i_m, d_o_m, alpha_i, alpha_o, lambda_W_mK");
     }
     pick_num(args, {"R_foul_m2K_W"}, foul);
-    const double resistance = outer_d / (inner_d * alpha_i) + outer_d * std::log(outer_d / inner_d) / (2.0 * lambda) +
-                              1.0 / alpha_o + foul;
+    const double resistance =
+        outer_d / (inner_d * alpha_i) + outer_d * std::log(outer_d / inner_d) / (2.0 * lambda) + 1.0 / alpha_o + foul;
     QJsonObject object;
     put_num(object, "U_o_W_m2K", 1.0 / resistance);
     object.insert(QStringLiteral("note"), QString::fromUtf8("U отнесён к наружному диаметру"));
@@ -92,10 +95,10 @@ QString calc_tube_u(const QJsonObject& args) {
 }
 
 QString calc_rankine(const QJsonObject& args) {
-    double inlet_p  = 0;
-    double outlet_p = 0;
-    double efficiency = 1;
-    double quality    = 0;
+    double inlet_p     = 0;
+    double outlet_p    = 0;
+    double efficiency  = 1;
+    double quality     = 0;
     double temperature = 0;
     if (!pick_num(args, {"p1_MPa"}, inlet_p) || !pick_num(args, {"p2_MPa"}, outlet_p)) {
         return fail("нужны p1_MPa и p2_MPa");
@@ -117,9 +120,11 @@ QString calc_rankine(const QJsonObject& args) {
     undine::State inlet;
     if (has_quality && !has_temperature) {
         inlet = undine::if97::twoPhase(inlet_p * 1.0e6, quality);
-    } else if (has_temperature && !has_quality) {
+    }
+    else if (has_temperature && !has_quality) {
         inlet = undine::if97::at(inlet_p * 1.0e6, temperature + 273.15);
-    } else {
+    }
+    else {
         return fail("передай либо x на входе, либо T1_C, но не оба");
     }
     if (inlet.phase == undine::Phase::OutOfRange) {
@@ -156,7 +161,8 @@ QString calc_rankine(const QJsonObject& args) {
 QString calc_pump(const QJsonObject& args) {
     double flow = 0;
     double eta  = 0;
-    if (!pick_num(args, {"Q_m3_s"}, flow) || !pick_num(args, {"eta"}, eta) || !(flow > 0.0) || !(eta > 0.0) || eta > 1.0) {
+    if (!pick_num(args, {"Q_m3_s"}, flow) || !pick_num(args, {"eta"}, eta) || !(flow > 0.0) || !(eta > 0.0) ||
+        eta > 1.0) {
         return fail("нужны Q_m3_s и eta от 0 до 1");
     }
     double rise = 0;
@@ -169,7 +175,7 @@ QString calc_pump(const QJsonObject& args) {
     }
     QJsonObject object;
     put_num(object, "N_W", flow * rise / eta);
-    double pressure = 0;
+    double pressure    = 0;
     double temperature = 0;
     if (pick_num(args, {"p_MPa"}, pressure) && pick_num(args, {"T_C"}, temperature)) {
         const undine::State state = undine::if97::at(pressure * 1.0e6, temperature + 273.15);
@@ -181,10 +187,10 @@ QString calc_pump(const QJsonObject& args) {
 }
 
 QString calc_npsh(const QJsonObject& args) {
-    double pressure = 0;
+    double pressure    = 0;
     double temperature = 0;
-    double inlet = 0;
-    double velocity = 0;
+    double inlet       = 0;
+    double velocity    = 0;
     if (!pick_num(args, {"p_MPa"}, pressure) || !pick_num(args, {"T_C"}, temperature) ||
         !pick_num(args, {"p_in_MPa"}, inlet) || !pick_num(args, {"v_m_s"}, velocity)) {
         return fail("нужны p_in_MPa, v_m_s, p_MPa и T_C жидкости");
@@ -202,8 +208,8 @@ QString calc_npsh(const QJsonObject& args) {
     if (!(state.density > 0.0)) {
         return fail("нет плотности");
     }
-    const double head = (inlet - sat.pressure / 1.0e6) * 1.0e6 / (state.density * GRAVITY) +
-                        velocity * velocity / (2.0 * GRAVITY);
+    const double head =
+        (inlet - sat.pressure / 1.0e6) * 1.0e6 / (state.density * GRAVITY) + velocity * velocity / (2.0 * GRAVITY);
     QJsonObject object;
     put_num(object, "NPSH_m", head);
     put_num(object, "p_sat_MPa", sat.pressure / 1.0e6);
@@ -212,10 +218,10 @@ QString calc_npsh(const QJsonObject& args) {
 }
 
 QString calc_sg(const QJsonObject& args) {
-    double flow = 0;
+    double flow     = 0;
     double pressure = 0;
-    double quality = 0;
-    double feed = 0;
+    double quality  = 0;
+    double feed     = 0;
     if (!pick_num(args, {"D_kg_s"}, flow) || !pick_num(args, {"p_MPa"}, pressure) || !pick_num(args, {"x"}, quality) ||
         !pick_num(args, {"h_fw_kJ_kg"}, feed) || !(flow > 0.0)) {
         return fail("нужны D_kg_s, p_MPa, x пара и h_fw_kJ_kg");
@@ -236,12 +242,12 @@ QString calc_sg(const QJsonObject& args) {
 }
 
 QString calc_primary(const QJsonObject& args) {
-    double flow = 0;
+    double flow     = 0;
     double pressure = 0;
-    double hot = 0;
-    double cold = 0;
-    if (!pick_num(args, {"m_kg_s"}, flow) || !pick_num(args, {"p_MPa"}, pressure) || !pick_num(args, {"T_hot_C"}, hot) ||
-        !pick_num(args, {"T_cold_C"}, cold) || !(flow > 0.0)) {
+    double hot      = 0;
+    double cold     = 0;
+    if (!pick_num(args, {"m_kg_s"}, flow) || !pick_num(args, {"p_MPa"}, pressure) ||
+        !pick_num(args, {"T_hot_C"}, hot) || !pick_num(args, {"T_cold_C"}, cold) || !(flow > 0.0)) {
         return fail("нужны m_kg_s, p_MPa, T_hot_C, T_cold_C");
     }
     const QString bad = pressure_error(pressure);
@@ -270,17 +276,19 @@ QString calc_heat_rate(const QJsonObject& args) {
 }
 
 QString calc_linear(const QJsonObject& args) {
-    double linear = 0;
-    double flux   = 0;
-    double diameter = 0;
+    double linear         = 0;
+    double flux           = 0;
+    double diameter       = 0;
     const bool has_linear = pick_num(args, {"q_l_W_m"}, linear);
     const bool has_flux   = pick_num(args, {"q_W_m2"}, flux) && pick_num(args, {"d_m"}, diameter);
     QJsonObject object;
     if (has_flux && diameter > 0.0) {
         put_num(object, "q_l_W_m", PI * diameter * flux);
-    } else if (has_linear && pick_num(args, {"d_m"}, diameter) && diameter > 0.0) {
+    }
+    else if (has_linear && pick_num(args, {"d_m"}, diameter) && diameter > 0.0) {
         put_num(object, "q_W_m2", linear / (PI * diameter));
-    } else {
+    }
+    else {
         return fail("нужны q_W_m2 и d_m либо q_l_W_m и d_m");
     }
     return pack(object);
@@ -300,9 +308,9 @@ QString calc_fuel_pellet(const QJsonObject& args) {
 }
 
 QString calc_fuel_gap(const QJsonObject& args) {
-    double linear = 0;
+    double linear   = 0;
     double diameter = 0;
-    double alpha = 0;
+    double alpha    = 0;
     if (!pick_num(args, {"q_l_W_m"}, linear) || !pick_num(args, {"d_m"}, diameter) ||
         !pick_num(args, {"h_gap_W_m2K"}, alpha) || !(diameter > 0.0) || !(alpha > 0.0)) {
         return fail("нужны q_l_W_m, d_m зазора и h_gap_W_m2K");
@@ -317,8 +325,9 @@ QString calc_fuel_clad(const QJsonObject& args) {
     double inner  = 0;
     double outer  = 0;
     double lambda = 0;
-    if (!pick_num(args, {"q_l_W_m"}, linear) || !pick_num(args, {"d_i_m"}, inner) || !pick_num(args, {"d_o_m"}, outer) ||
-        !pick_num(args, {"lambda_W_mK"}, lambda) || !(outer > inner) || !(inner > 0.0) || !(lambda > 0.0)) {
+    if (!pick_num(args, {"q_l_W_m"}, linear) || !pick_num(args, {"d_i_m"}, inner) ||
+        !pick_num(args, {"d_o_m"}, outer) || !pick_num(args, {"lambda_W_mK"}, lambda) || !(outer > inner) ||
+        !(inner > 0.0) || !(lambda > 0.0)) {
         return fail("нужны q_l_W_m, d_i_m, d_o_m, lambda_W_mK оболочки");
     }
     QJsonObject object;
@@ -327,9 +336,10 @@ QString calc_fuel_clad(const QJsonObject& args) {
 }
 
 QString calc_decay(const QJsonObject& args) {
-    double time = 0;
+    double time      = 0;
     double operation = 0;
-    if (!pick_num(args, {"t_s"}, time) || !pick_num(args, {"T_op_s"}, operation) || !(time > 0.0) || !(operation > 0.0)) {
+    if (!pick_num(args, {"t_s"}, time) || !pick_num(args, {"T_op_s"}, operation) || !(time > 0.0) ||
+        !(operation > 0.0)) {
         return fail("нужны время после останова t_s и кампания T_op_s, секунды");
     }
     const double fraction = 0.066 * (std::pow(time, -0.2) - std::pow(time + operation, -0.2));
@@ -342,10 +352,10 @@ QString calc_decay(const QJsonObject& args) {
 }
 
 QString calc_hem(const QJsonObject& args) {
-    double pressure = 0;
-    double enthalpy = 0;
+    double pressure    = 0;
+    double enthalpy    = 0;
     double temperature = 0;
-    double quality = 0;
+    double quality     = 0;
     if (!pick_num(args, {"p0_MPa"}, pressure)) {
         return fail("нужно давление торможения p0_MPa");
     }
@@ -359,11 +369,14 @@ QString calc_hem(const QJsonObject& args) {
     undine::State inlet;
     if (has_enthalpy) {
         inlet = undine::if97::atPressureEnthalpy(pressure * 1.0e6, enthalpy * 1000.0);
-    } else if (has_quality && !has_temperature) {
+    }
+    else if (has_quality && !has_temperature) {
         inlet = undine::if97::twoPhase(pressure * 1.0e6, quality);
-    } else if (has_temperature && !has_quality) {
+    }
+    else if (has_temperature && !has_quality) {
         inlet = undine::if97::at(pressure * 1.0e6, temperature + 273.15);
-    } else {
+    }
+    else {
         return fail("кроме p0_MPa передай h0_kJ_kg, либо T0_C, либо x0");
     }
     if (inlet.phase == undine::Phase::OutOfRange || !(inlet.entropy > 0.0)) {
@@ -379,8 +392,8 @@ QString calc_hem(const QJsonObject& args) {
             continue;
         }
         for (int step = 0; step < 48; ++step) {
-            const double fraction = static_cast<double>(step) / 47.0;
-            const double probe    = high * std::pow(low / high, fraction);
+            const double fraction     = static_cast<double>(step) / 47.0;
+            const double probe        = high * std::pow(low / high, fraction);
             const undine::State state = undine::if97::atPressureEntropy(probe, inlet.entropy);
             if (state.phase == undine::Phase::OutOfRange || !(state.density > 0.0)) {
                 continue;
@@ -405,19 +418,21 @@ QString calc_hem(const QJsonObject& args) {
     put_num(object, "h0_kJ_kg", inlet.enthalpy / 1000.0);
     put_num(object, "s_kJ_kgK", inlet.entropy / 1000.0);
     object.insert(QStringLiteral("caution"),
-                  QString::fromUtf8("Гомогенное равновесное критическое истечение, скорость на входе принята нулём. Не модель Муди"));
+                  QString::fromUtf8(
+                      "Гомогенное равновесное критическое истечение, скорость на входе принята нулём. Не модель Муди"));
     return pack(object);
 }
 
 QString calc_natural(const QJsonObject& args) {
-    double pressure = 0;
-    double inlet_t  = 0;
-    double power    = 0;
-    double area     = 0;
-    double height   = 0;
+    double pressure   = 0;
+    double inlet_t    = 0;
+    double power      = 0;
+    double area       = 0;
+    double height     = 0;
     double resistance = 0;
-    if (!pick_num(args, {"p_MPa"}, pressure) || !pick_num(args, {"T_in_C"}, inlet_t) || !pick_num(args, {"Q_W"}, power) ||
-        !pick_num(args, {"A_m2"}, area) || !pick_num(args, {"H_m"}, height) || !pick_num(args, {"K"}, resistance)) {
+    if (!pick_num(args, {"p_MPa"}, pressure) || !pick_num(args, {"T_in_C"}, inlet_t) ||
+        !pick_num(args, {"Q_W"}, power) || !pick_num(args, {"A_m2"}, area) || !pick_num(args, {"H_m"}, height) ||
+        !pick_num(args, {"K"}, resistance)) {
         return fail("нужны p_MPa, T_in_C, Q_W, A_m2, H_m, K");
     }
     if (!(power > 0.0) || !(area > 0.0) || !(height > 0.0) || !(resistance > 0.0)) {
@@ -441,7 +456,7 @@ QString calc_natural(const QJsonObject& args) {
     const double enthalpy_f  = sat.liquid.enthalpy;
     const double enthalpy_g  = sat.vapor.enthalpy;
     const auto riser_density = [&](double mass_flux, double& exit_quality) {
-        exit_quality = 0;
+        exit_quality      = 0;
         const double mass = mass_flux * area;
         if (!(mass > 0.0)) {
             return 0.0;
@@ -456,15 +471,17 @@ QString calc_natural(const QJsonObject& args) {
         double superheat = 0;
         if (enthalpy_in >= enthalpy_g) {
             superheat = 1;
-        } else if (exit <= enthalpy_f) {
+        }
+        else if (exit <= enthalpy_f) {
             subcooled = 1;
-        } else {
+        }
+        else {
             const double boil_start = std::max(enthalpy_in, enthalpy_f);
             const double boil_end   = std::min(exit, enthalpy_g);
             if (enthalpy_in < enthalpy_f) {
                 subcooled = (enthalpy_f - enthalpy_in) / span;
             }
-            boiling = std::max(0.0, (boil_end - boil_start) / span);
+            boiling   = std::max(0.0, (boil_end - boil_start) / span);
             superheat = std::max(0.0, 1.0 - subcooled - boiling);
         }
         double density = 0;
@@ -475,18 +492,18 @@ QString calc_natural(const QJsonObject& args) {
             density += subcooled * part;
         }
         if (boiling > 0.0) {
-            const double span_fg = enthalpy_g - enthalpy_f;
-            const double start_h = std::max(enthalpy_in, enthalpy_f);
-            const double end_h   = std::min(exit, enthalpy_g);
+            const double span_fg         = enthalpy_g - enthalpy_f;
+            const double start_h         = std::max(enthalpy_in, enthalpy_f);
+            const double end_h           = std::min(exit, enthalpy_g);
             const double specific_liquid = 1.0 / sat.liquid.density;
             const double specific_span   = 1.0 / sat.vapor.density - specific_liquid;
             const double specific_start  = specific_liquid + (start_h - enthalpy_f) / span_fg * specific_span;
             const double specific_end    = specific_liquid + (end_h - enthalpy_f) / span_fg * specific_span;
-            exit_quality = (std::min(exit, enthalpy_g) - enthalpy_f) / span_fg;
+            exit_quality                 = (std::min(exit, enthalpy_g) - enthalpy_f) / span_fg;
             density += boiling * length_average_density(specific_start, specific_end);
         }
         if (superheat > 0.0) {
-            exit_quality = 1;
+            exit_quality     = 1;
             const double mid = 0.5 * (std::max(enthalpy_in, enthalpy_g) + exit);
             double part      = sat.vapor.density;
             liquid_density(pressure_pa, mid, part);
@@ -500,32 +517,33 @@ QString calc_natural(const QJsonObject& args) {
         friction             = resistance * mass_flux * mass_flux / (2.0 * down.density);
         return drive - friction;
     };
-    double low = 20;
-    double low_quality = 0;
-    double low_drive = 0;
-    double low_friction = 0;
-    double low_residual = balance(low, low_quality, low_drive, low_friction);
-    double high = low;
+    double low           = 20;
+    double low_quality   = 0;
+    double low_drive     = 0;
+    double low_friction  = 0;
+    double low_residual  = balance(low, low_quality, low_drive, low_friction);
+    double high          = low;
     double high_residual = low_residual;
     for (int step = 0; step < 18 && high_residual > 0.0; ++step) {
         high *= 1.6;
         double ignored_q = 0;
         double ignored_d = 0;
         double ignored_f = 0;
-        high_residual = balance(high, ignored_q, ignored_d, ignored_f);
+        high_residual    = balance(high, ignored_q, ignored_d, ignored_f);
     }
     if (!(low_residual > 0.0) || !(high_residual < 0.0)) {
         return fail("в этих K, H и Q стационарная естественная циркуляция не сошлась");
     }
     double exit_quality = 0;
-    double drive = 0;
-    double friction = 0;
+    double drive        = 0;
+    double friction     = 0;
     for (int step = 0; step < 40; ++step) {
-        const double mid = 0.5 * (low + high);
+        const double mid      = 0.5 * (low + high);
         const double residual = balance(mid, exit_quality, drive, friction);
         if (residual > 0.0) {
             low = mid;
-        } else {
+        }
+        else {
             high = mid;
         }
     }
@@ -537,10 +555,10 @@ QString calc_natural(const QJsonObject& args) {
     put_num(object, "x_exit", exit_quality);
     put_num(object, "dp_drive_Pa", drive);
     put_num(object, "dp_fric_Pa", friction);
-    object.insert(QStringLiteral("caution"),
-                  QString::fromUtf8(
-                      "Один подъёмный участок, гомогенная плотность, K — жидкостный коэффициент Σ(λL/d+ξ). "
-                      "Двухфазный множитель трения в K не входит"));
+    object.insert(
+        QStringLiteral("caution"),
+        QString::fromUtf8("Один подъёмный участок, гомогенная плотность, K — жидкостный коэффициент Σ(λL/d+ξ). "
+                          "Двухфазный множитель трения в K не входит"));
     return pack(object);
 }
 }

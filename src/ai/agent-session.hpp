@@ -9,7 +9,6 @@
 #include <QStringList>
 
 namespace explain {
-
 struct AgentStep {
     bool callModel = false;
     QString status;
@@ -75,5 +74,4 @@ public:
 
     [[nodiscard]] AgentStep take(const QJsonObject& message);
 };
-
 }

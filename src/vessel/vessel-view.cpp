@@ -29,7 +29,7 @@ void VesselView::draw_fluid(QPainter& painter, const QRectF& glass) {
     const double liquid_alpha = cover * (body_ * (1.0 - opaque) + opaque);
     const double shaped_w     = split;
     const double plain_w      = (1.0 - split) * liquid_alpha;
-    const double vapor_w = 1.0 - plain_w;
+    const double vapor_w      = 1.0 - plain_w;
     if (vapor_w > 0.02) {
         painter.save();
         painter.setOpacity(vapor_w);
@@ -71,15 +71,15 @@ VesselView::VesselView(QWidget* parent) : QWidget(parent) {
     setMinimumHeight(248);
     setMouseTracking(true);
     setCursor(Qt::PointingHandCursor);
-    setToolTip(QStringLiteral(
-        "Сосуд при заданном состоянии. Снизу поступает теплота, температура держится заданной. "
-        "В двухфазном режиме уровень — объёмная доля жидкости, не паросодержание. Пузырь всплывает "
-        "с установившейся скоростью своего диаметра, капля стекает по вязкости жидкости. "
-        "Мениск и размер капли задаёт капиллярная длина, мутность пара — плотность. "
-        "Пузырь у поверхности слегка её приподнимает. "
-        "Переход из жидкости в сухой пар вскипает, обратный — конденсируется. "
-        "У критической точки граница фаз исчезает. Нажатие колышет воду и не сдвигает капли на стекле. "
-        "В двухфазном режиме нажатие берётся только по жидкости."));
+    setToolTip(
+        QStringLiteral("Сосуд при заданном состоянии. Снизу поступает теплота, температура держится заданной. "
+                       "В двухфазном режиме уровень — объёмная доля жидкости, не паросодержание. Пузырь всплывает "
+                       "с установившейся скоростью своего диаметра, капля стекает по вязкости жидкости. "
+                       "Мениск и размер капли задаёт капиллярная длина, мутность пара — плотность. "
+                       "Пузырь у поверхности слегка её приподнимает. "
+                       "Переход из жидкости в сухой пар вскипает, обратный — конденсируется. "
+                       "У критической точки граница фаз исчезает. Нажатие колышет воду и не сдвигает капли на стекле. "
+                       "В двухфазном режиме нажатие берётся только по жидкости."));
     accent_  = QColor(QStringLiteral("#8ea0b5"));
     caption_ = QStringLiteral("Вне диапазона");
     seed_field();
@@ -125,8 +125,8 @@ void VesselView::mousePressEvent(QMouseEvent* event) {
 }
 
 void VesselView::mouseMoveEvent(QMouseEvent* event) {
-    float nx = 0.0f;
-    float ny = 0.0f;
+    float nx          = 0.0f;
+    float ny          = 0.0f;
     const bool liquid = hits_liquid(event->position(), nx, ny);
     setCursor(liquid ? Qt::PointingHandCursor : Qt::ArrowCursor);
     QWidget::mouseMoveEvent(event);

@@ -1,7 +1,6 @@
 // Created by Vadim on 07.10.2026.
 
 #include "app/main-window.hpp"
-
 #include "app/window-format.hpp"
 
 #include <QComboBox>
@@ -109,7 +108,8 @@ void MainWindow::rebuild_table() {
     if (pair) {
         results_->setHorizontalHeaderLabels(
             {QStringLiteral("Свойство"), QStringLiteral("Жидкость"), QStringLiteral("Пар"), QStringLiteral("Единица")});
-    } else {
+    }
+    else {
         results_->setHorizontalHeaderLabels(
             {QStringLiteral("Свойство"), QStringLiteral("Значение"), QStringLiteral("Единица")});
     }
@@ -120,7 +120,8 @@ void MainWindow::rebuild_table() {
         header->setSectionResizeMode(2, QHeaderView::Stretch);
         header->setSectionResizeMode(3, QHeaderView::Fixed);
         results_->setColumnWidth(3, 156);
-    } else {
+    }
+    else {
         header->setSectionResizeMode(2, QHeaderView::Fixed);
         results_->setColumnWidth(2, 156);
     }
@@ -132,7 +133,7 @@ void MainWindow::rebuild_table() {
         if (units::count(LINES[row].quantity) == 0) {
             continue;
         }
-        auto* box = new QComboBox(results_);
+        auto* box   = new QComboBox(results_);
         const int n = units::count(LINES[row].quantity);
         for (int index = 0; index < n; ++index) {
             box->addItem(QString::fromUtf8(units::label(LINES[row].quantity, index)));
@@ -151,7 +152,7 @@ void MainWindow::rebuild_table() {
 }
 
 void MainWindow::refill() {
-    const undine::State& primary = saturation_view_ ? saturation_.liquid : state_;
+    const undine::State& primary   = saturation_view_ ? saturation_.liquid : state_;
     const undine::State& secondary = saturation_.vapor;
     for (int row = 0; row < RESULT_ROWS; ++row) {
         const int unit = shown_unit_[static_cast<std::size_t>(row)];

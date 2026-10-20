@@ -16,7 +16,7 @@ class ChatTranscript : public QWidget {
     struct Row {
         bool user = false;
         QString text;
-        QWidget* wrap = nullptr;
+        QWidget* wrap      = nullptr;
         QTextBrowser* view = nullptr;
     };
 

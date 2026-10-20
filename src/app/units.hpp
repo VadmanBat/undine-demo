@@ -32,12 +32,8 @@ struct Option {
 
 inline void options(Quantity quantity, const Option*& data, int& count) noexcept {
     static constexpr Option PRESSURE[] = {
-        {"МПа", 1e-6, 6, 0.1},
-        {"бар", 1e-5, 4, 0.1},
-        {"кПа", 1e-3, 3, 10.0},
-        {"Па", 1.0, 0, 1000.0},
-        {"атм", 1.0 / 101325.0, 5, 0.1},
-        {"кгс/см²", 1.0 / 98066.5, 5, 0.1},
+        {"МПа", 1e-6, 6, 0.1},  {"бар", 1e-5, 4, 0.1},           {"кПа", 1e-3, 3, 10.0},
+        {"Па", 1.0, 0, 1000.0}, {"атм", 1.0 / 101325.0, 5, 0.1}, {"кгс/см²", 1.0 / 98066.5, 5, 0.1},
     };
     static constexpr Option TEMPERATURE[] = {
         {"°C", 1.0, 3, 1.0},

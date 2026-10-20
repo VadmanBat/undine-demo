@@ -1,10 +1,9 @@
 // Created by Vadim on 07.10.2026.
 
-#include "vessel/vessel-view.hpp"
-
 #include "undine/equilibrium.hpp"
 #include "undine/if97.hpp"
 #include "vessel/vessel-field.hpp"
+#include "vessel/vessel-view.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -56,8 +55,8 @@ void VesselView::advance(double dt) {
     ease_to(bubble_scale_, target_bubble_scale_, dt);
     ease_to(bubble_rate_, target_bubble_rate_, dt);
     track(tick_veil_, regime_ == Regime::Mixture ? 1.0 : 0.0, dt, 0.22);
-    const bool boiling = regime_ == Regime::Saturation || regime_ == Regime::Mixture ||
-                         (surge_ == Surge::BoilOff && fraction_ > 0.03);
+    const bool boiling =
+        regime_ == Regime::Saturation || regime_ == Regime::Mixture || (surge_ == Surge::BoilOff && fraction_ > 0.03);
     const double mist_target = boiling ? std::clamp(0.42 + 0.58 * std::max(boil_, flash_), 0.0, 1.0) : 0.0;
     track(mist_, mist_target, dt, 0.18);
     wave_ = (2.3 + 5.0 * boil_ + 7.0 * flash_) * std::clamp(motion_, 0.55, 2.0);
@@ -144,25 +143,26 @@ void VesselView::advance(double dt) {
         const double condensing = std::max(0.0, target_fraction_ - fraction_);
         const bool gate         = fraction_ < 0.94 && contrast_ > 0.08;
         for (Particle& drop : drops_) {
-            const float roll = std::clamp(drop.phase / 6.2831853f, 0.0f, 1.0f);
-            drop.radius      = sized_drop(roll);
+            const float roll     = std::clamp(drop.phase / 6.2831853f, 0.0f, 1.0f);
+            drop.radius          = sized_drop(roll);
             const double surface = surface_rest(drop.x, glass.height());
             drop.drift           = drop.drift * float(std::exp(-dt * 1.4)) + (unit() - 0.5f) * float(0.05 * dt);
             drop.drift           = std::clamp(drop.drift, -0.03f, 0.03f);
             drop.x += drop.drift * float(dt);
-            drop.x = std::clamp(drop.x, 0.04f, 0.96f);
+            drop.x           = std::clamp(drop.x, 0.04f, 0.96f);
             const float roof = 0.035f;
             const float room = std::max(0.04f, float(surface) - roof - 0.03f);
             if (drop.life > 0.0f) {
                 drop.life -= float(dt * (1.0 + condensing * 4.0));
             }
             else {
-                const double film  = PRECURSOR_METRES * (1.0 + 3.0 * condensing);
-                const double slide = terminal_slide(double(drop.radius) * METRE_PER_PIXEL, liquid_density_, viscosity_, film);
-                const double span  = std::max(0.004, double(room) * glass_metres(glass.height()));
+                const double film = PRECURSOR_METRES * (1.0 + 3.0 * condensing);
+                const double slide =
+                    terminal_slide(double(drop.radius) * METRE_PER_PIXEL, liquid_density_, viscosity_, film);
+                const double span = std::max(0.004, double(room) * glass_metres(glass.height()));
                 drop.home += float(dt * slide / span);
             }
-            drop.y           = roof + drop.home * room;
+            drop.y            = roof + drop.home * room;
             const bool landed = drop.home >= 0.98f;
             veil(drop.fade, gate && !landed ? 1.0f : 0.0f, dt);
             if (landed && drop.fade < 0.05f && gate) {

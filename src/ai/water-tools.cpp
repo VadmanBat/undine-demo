@@ -1,9 +1,9 @@
 // Created by Vadim on 19.10.2026.
 
-#include "ai/formulas.hpp"
-#include "ai/reference.hpp"
 #include "ai/water-tools.hpp"
 
+#include "ai/formulas.hpp"
+#include "ai/reference.hpp"
 #include "undine/if97.hpp"
 #include "undine/phase.hpp"
 
@@ -74,8 +74,7 @@ QString state_text(const undine::State& state) {
 }
 
 QString saturation_text(const undine::Saturation& saturation) {
-    if (saturation.liquid.phase == undine::Phase::OutOfRange ||
-        saturation.vapor.phase == undine::Phase::OutOfRange) {
+    if (saturation.liquid.phase == undine::Phase::OutOfRange || saturation.vapor.phase == undine::Phase::OutOfRange) {
         return error_text("вне области IAPWS-IF97");
     }
     QJsonObject object;
@@ -104,7 +103,7 @@ bool read_number(const QJsonValue& value, double& number) {
     QString text = value.toString().trimmed();
     text.replace(QLatin1Char(','), QLatin1Char('.'));
     bool ok = false;
-    number   = text.toDouble(&ok);
+    number  = text.toDouble(&ok);
     return ok && std::isfinite(number);
 }
 
@@ -173,7 +172,8 @@ QJsonArray calls_in_text(const QString& content) {
         if (end < 0) {
             break;
         }
-        const QJsonObject body = QJsonDocument::fromJson(content.mid(body_at, end - body_at).trimmed().toUtf8()).object();
+        const QJsonObject body =
+            QJsonDocument::fromJson(content.mid(body_at, end - body_at).trimmed().toUtf8()).object();
         if (!body.value(QStringLiteral("name")).toString().isEmpty()) {
             calls.append(body);
         }
@@ -245,7 +245,7 @@ QString isobaric_heat_text(double mass_kg, double p_mpa, double quality, double 
     if (t2_c > 2000.0 && t2_c < 5000.0) {
         return error_text("температура нужна в °C, не в кельвинах");
     }
-    const double pressure = p_mpa * 1.0e6;
+    const double pressure     = p_mpa * 1.0e6;
     const undine::State inlet = undine::if97::twoPhase(pressure, quality);
     if (inlet.phase == undine::Phase::OutOfRange) {
         return error_text("вход вне области IAPWS-IF97");
@@ -255,11 +255,11 @@ QString isobaric_heat_text(double mass_kg, double p_mpa, double quality, double 
         return error_text("выход вне области IAPWS-IF97");
     }
     const undine::Saturation curve = undine::if97::saturationAtPressure(pressure);
-    const double v1 = inlet.specificVolume();
-    const double v2 = outlet.specificVolume();
-    const double heat = mass_kg * (outlet.enthalpy - inlet.enthalpy);
-    const double energy = mass_kg * (outlet.internal_energy - inlet.internal_energy);
-    const double work = mass_kg * pressure * (v2 - v1);
+    const double v1                = inlet.specificVolume();
+    const double v2                = outlet.specificVolume();
+    const double heat              = mass_kg * (outlet.enthalpy - inlet.enthalpy);
+    const double energy            = mass_kg * (outlet.internal_energy - inlet.internal_energy);
+    const double work              = mass_kg * pressure * (v2 - v1);
     QJsonObject object;
     object.insert(QStringLiteral("note"),
                   QString::fromUtf8("v1_m3_kg — начальный удельный объём, не v2_m3_kg. h2_kJ_kg — конечная "
@@ -335,11 +335,11 @@ QJsonArray tool_schemas() {
     expansion.insert(QStringLiteral("p1_MPa"), num_field("Давление на входе в турбину, МПа"));
     expansion.insert(QStringLiteral("x"), num_field("Степень сухости на входе, доля пара от 0 до 1"));
     expansion.insert(QStringLiteral("p2_MPa"), num_field("Давление на выходе из турбины, МПа"));
-    tools.append(make_tool(
-        "isentropic_px",
-        "Изоэнтропное расширение влажного пара: по p1_MPa и сухости x считает h1, затем состояние при p2_MPa "
-        "с той же энтропией. В ответе h1_kJ_kg, x2, h2_kJ_kg и техническая работа l_kJ_kg = h1 - h2.",
-        expansion, {QStringLiteral("p1_MPa"), QStringLiteral("x"), QStringLiteral("p2_MPa")}));
+    tools.append(
+        make_tool("isentropic_px",
+                  "Изоэнтропное расширение влажного пара: по p1_MPa и сухости x считает h1, затем состояние при p2_MPa "
+                  "с той же энтропией. В ответе h1_kJ_kg, x2, h2_kJ_kg и техническая работа l_kJ_kg = h1 - h2.",
+                  expansion, {QStringLiteral("p1_MPa"), QStringLiteral("x"), QStringLiteral("p2_MPa")}));
 
     QJsonObject isobaric;
     isobaric.insert(QStringLiteral("m_kg"), num_field("Масса пара в цилиндре, кг"));
@@ -358,11 +358,9 @@ QJsonArray tool_schemas() {
                            {QStringLiteral("T_C")}));
     tools.append(formula_tool_schema());
     QJsonObject lookup;
-    lookup.insert(QStringLiteral("query"),
-                  text_field("Короткий запрос: параметр, зависимость или имя задачи"));
+    lookup.insert(QStringLiteral("query"), text_field("Короткий запрос: параметр, зависимость или имя задачи"));
     tools.append(make_tool(
-        "lookup",
-        "Справочник: смысл параметра, зависимость и какую функцию вызвать дальше. Чисел расчёта не содержит.",
+        "lookup", "Справочник: смысл параметра, зависимость и какую функцию вызвать дальше. Чисел расчёта не содержит.",
         lookup, {QStringLiteral("query")}));
     return tools;
 }
@@ -401,8 +399,8 @@ QJsonArray tool_calls_from(const QJsonObject& message) {
 }
 
 QJsonObject assistant_message(const QJsonObject& message, const QJsonArray& calls) {
-    const bool native      = !message.value(QStringLiteral("tool_calls")).toArray().isEmpty();
-    QJsonObject assistant  = native ? message : QJsonObject();
+    const bool native     = !message.value(QStringLiteral("tool_calls")).toArray().isEmpty();
+    QJsonObject assistant = native ? message : QJsonObject();
     assistant.insert(QStringLiteral("role"), QStringLiteral("assistant"));
     assistant.insert(QStringLiteral("tool_calls"), calls);
     if (!native) {
@@ -434,11 +432,11 @@ QString run_tool(const QString& name, const QJsonObject& arguments) {
         }
         return lookup_text(query, arguments.value(QStringLiteral("id")).toString().trimmed());
     }
-    double p_mpa = 0;
-    double t_c   = 0;
-    double h_kj  = 0;
-    double s_kj  = 0;
-    double quality = 0;
+    double p_mpa     = 0;
+    double t_c       = 0;
+    double h_kj      = 0;
+    double s_kj      = 0;
+    double quality   = 0;
     const bool has_p = pick(arguments, {"p_MPa", "p", "pressure", "P"}, p_mpa);
     const bool has_t = pick(arguments, {"T_C", "T", "t", "temperature"}, t_c);
     const bool has_h = pick(arguments, {"h_kJ_kg", "h", "enthalpy"}, h_kj);
@@ -491,8 +489,8 @@ QString run_tool(const QString& name, const QJsonObject& arguments) {
         return state_text(undine::if97::twoPhase(curve.pressure, quality));
     }
     if (name == QStringLiteral("isentropic_px")) {
-        double p1_mpa = 0;
-        double p2_mpa = 0;
+        double p1_mpa     = 0;
+        double p2_mpa     = 0;
         const bool has_p1 = pick(arguments, {"p1_MPa", "p1", "p_MPa"}, p1_mpa);
         const bool has_p2 = pick(arguments, {"p2_MPa", "p2"}, p2_mpa);
         if (has_p1 && has_p2 && has_x) {
@@ -500,8 +498,8 @@ QString run_tool(const QString& name, const QJsonObject& arguments) {
         }
     }
     if (name == QStringLiteral("isobaric_heat")) {
-        double mass_kg = 0;
-        double t2_c    = 0;
+        double mass_kg      = 0;
+        double t2_c         = 0;
         const bool has_mass = pick(arguments, {"m_kg", "m", "mass_kg"}, mass_kg);
         const bool has_t2   = pick(arguments, {"T2_C", "T2", "t2", "T_C"}, t2_c);
         if (has_mass && has_p && has_x && has_t2) {

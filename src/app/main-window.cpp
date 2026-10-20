@@ -14,10 +14,10 @@
 #include <QTabBar>
 
 void MainWindow::tune_spin(QDoubleSpinBox* spin, units::Quantity quantity, int unit, double si) {
-    double si_min  = 0;
-    double si_max  = 0;
-    int decimals   = 0;
-    double step    = 0;
+    double si_min = 0;
+    double si_max = 0;
+    int decimals  = 0;
+    double step   = 0;
     units::spin_setup(quantity, unit, si_min, si_max, decimals, step);
     const double min_shown = units::from_si(quantity, unit, si_min);
     const double max_shown = units::from_si(quantity, unit, si_max);
@@ -51,7 +51,7 @@ void MainWindow::recompute() {
             break;
         case QueryMode::TemperatureQuality: {
             const undine::Saturation curve = undine::if97::saturationAtTemperature(temperature_k_);
-            state_ = undine::if97::twoPhase(curve.pressure, vapor_fraction_);
+            state_                         = undine::if97::twoPhase(curve.pressure, vapor_fraction_);
             break;
         }
         case QueryMode::SaturationPressure:
@@ -65,14 +65,15 @@ void MainWindow::recompute() {
     }
     if (saturation_view_) {
         vessel_->setSaturation(saturation_);
-    } else {
+    }
+    else {
         vessel_->setState(state_);
     }
     present();
 }
 
 void MainWindow::apply_mode() {
-    mode_ = static_cast<QueryMode>(tabs_->currentIndex());
+    mode_                = static_cast<QueryMode>(tabs_->currentIndex());
     const bool assistant = mode_ == QueryMode::Assistant;
     stack_->setCurrentIndex(assistant ? 1 : 0);
     if (assistant) {

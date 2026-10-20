@@ -1,10 +1,9 @@
 // Created by Vadim on 07.10.2026.
 
-#include "vessel/vessel-view.hpp"
-
 #include "undine/equilibrium.hpp"
 #include "undine/if97.hpp"
 #include "vessel/vessel-field.hpp"
+#include "vessel/vessel-view.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -37,8 +36,8 @@ VesselView::Target VesselView::from_quality(double pressure, double quality) con
     target.motion           = motion_of(saturation.temperature, 0.0, 0.0);
     target.contrast         = contrast;
     target.haze             = clamp01(haze_of(saturation.vapor.density) * (0.84 + 0.32 * vapor_mass));
-    target.capillary = capillary_px(saturation.surface_tension, saturation.liquid.density, saturation.vapor.density);
-    target.has_liquid     = true;
+    target.capillary  = capillary_px(saturation.surface_tension, saturation.liquid.density, saturation.vapor.density);
+    target.has_liquid = true;
     target.liquid_density = saturation.liquid.density;
     target.vapor_density  = saturation.vapor.density;
     target.viscosity      = saturation.liquid.viscosity;
@@ -101,7 +100,7 @@ void VesselView::apply_target(const Target& target) {
         viscosity_      = target.viscosity;
         tension_        = target.tension;
     }
-    const bool running    = timer_ != nullptr && timer_->isActive();
+    const bool running = timer_ != nullptr && timer_->isActive();
     if (!running) {
         fraction_     = target_fraction_;
         contrast_     = target_contrast_;

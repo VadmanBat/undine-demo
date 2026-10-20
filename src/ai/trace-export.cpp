@@ -96,7 +96,7 @@ bool append_trace(QJsonArray& rows, explain::Profile profile, const QString& que
         const QString id     = QStringLiteral("call_%1").arg(++index);
         const QString result = explain::run_tool(step.name, step.args);
         last                 = parsed(result);
-        const bool failed   = last.contains(QStringLiteral("error"));
+        const bool failed    = last.contains(QStringLiteral("error"));
         if (failed != expect_error && index == steps.size()) {
             std::cerr << "trace failed: " << question.toStdString() << " -> " << result.toStdString() << "\n";
             return false;
@@ -119,7 +119,7 @@ bool append_trace(QJsonArray& rows, explain::Profile profile, const QString& que
         messages.append(tool_message(id, step.name, result));
     }
 
-    QJsonObject shown = last;
+    QJsonObject shown      = last;
     const QJsonArray cards = last.value(QStringLiteral("cards")).toArray();
     if (!cards.isEmpty()) {
         shown = cards.at(0).toObject();
@@ -127,7 +127,8 @@ bool append_trace(QJsonArray& rows, explain::Profile profile, const QString& que
     QString answer;
     if (expect_error) {
         answer = last.value(QStringLiteral("error")).toString();
-    } else {
+    }
+    else {
         answer = meaning + preface + render_fields(shown, fields, field_count);
     }
     if (answer.isEmpty()) {
@@ -173,7 +174,7 @@ int export_agent_traces(const QString& path) {
     }
 
     QJsonArray rows;
-    int failed = 0;
+    int failed      = 0;
     const auto keep = [&](bool ok) {
         if (!ok) {
             ++failed;
@@ -188,29 +189,30 @@ int export_agent_traces(const QString& path) {
                                   {"h_liquid_kJ_kg", "Энтальпия жидкости %1 кДж/кг"},
                                   {"h_vapor_kJ_kg", "Энтальпия пара %1 кДж/кг"}};
     const Field h_fields[]     = {{"phase", "Фаза: %1"},
-                              {"h_kJ_kg", "Энтальпия %1 кДж/кг"},
-                              {"s_kJ_kgK", "Энтропия %1 кДж/(кг·К)"},
-                              {"rho_kg_m3", "Плотность %1 кг/м³"}};
+                                  {"h_kJ_kg", "Энтальпия %1 кДж/кг"},
+                                  {"s_kJ_kgK", "Энтропия %1 кДж/(кг·К)"},
+                                  {"rho_kg_m3", "Плотность %1 кг/м³"}};
     const Field iso_fields[]   = {{"h1_kJ_kg", "Энтальпия на входе %1 кДж/кг"},
-                                {"x2", "Сухость на выходе %1"},
-                                {"h2_kJ_kg", "Энтальпия на выходе %1 кДж/кг"},
-                                {"l_kJ_kg", "Удельная работа %1 кДж/кг"}};
+                                  {"x2", "Сухость на выходе %1"},
+                                  {"h2_kJ_kg", "Энтальпия на выходе %1 кДж/кг"},
+                                  {"l_kJ_kg", "Удельная работа %1 кДж/кг"}};
     const Field heat_fields[]  = {{"v1_m3_kg", "Начальный удельный объём %1 м³/кг"},
-                                 {"h2_kJ_kg", "Энтальпия на выходе %1 кДж/кг"},
-                                 {"Q_kJ", "Подведённая теплота %1 кДж"},
-                                 {"dU_kJ", "Изменение внутренней энергии %1 кДж"},
-                                 {"L_kJ", "Работа поршня %1 кДж"}};
+                                  {"h2_kJ_kg", "Энтальпия на выходе %1 кДж/кг"},
+                                  {"Q_kJ", "Подведённая теплота %1 кДж"},
+                                  {"dU_kJ", "Изменение внутренней энергии %1 кДж"},
+                                  {"L_kJ", "Работа поршня %1 кДж"}};
     const Field alpha_fields[] = {{"alpha_W_m2K", "Коэффициент теплоотдачи %1 Вт/(м²·К)"}};
     const Field q_fields[]     = {{"q_W_m2", "Тепловой поток %1 Вт/м²"}};
     const Field drop_fields[]  = {{"lambda_darcy", "Коэффициент трения %1"}, {"dp_Pa", "Перепад давления %1 Па"}};
     const Field decay_fields[] = {{"P_over_P0", "Доля остаточной мощности %1"}};
     const Field work_fields[]  = {{"h1_kJ_kg", "Энтальпия на входе %1 кДж/кг"},
-                                 {"l_kJ_kg", "Удельная работа %1 кДж/кг"}};
-    const Field card_fields[]  = {{"title", "%1"}, {"body", "%1"}, {"cite", "Источник: %1"}, {"next_tool", "Дальше: %1"}};
+                                  {"l_kJ_kg", "Удельная работа %1 кДж/кг"}};
+    const Field card_fields[]  = {
+        {"title", "%1"}, {"body", "%1"}, {"cite", "Источник: %1"}, {"next_tool", "Дальше: %1"}};
 
     const double pressures[] = {0.1, 0.5, 1.0, 3.0, 7.0, 10.0, 15.5};
     const char* boil_asks[]  = {"Какая температура кипения воды при %1 МПа?",
-                               "Найди температуру насыщения при давлении %1 МПа."};
+                                "Найди температуру насыщения при давлении %1 МПа."};
     for (const double pressure : pressures) {
         for (const char* ask : boil_asks) {
             keep(append_trace(rows, explain::Profile::Solver, QString::fromUtf8(ask).arg(mpa_text(pressure)),
@@ -261,25 +263,28 @@ int export_agent_traces(const QString& path) {
         double p2;
         const char* ask;
     } expansions[] = {
-        {1.0, 0.85, 0.1, "Влажный пар 1 МПа, x = 0,85 изоэнтропно расширяется до 0,1 МПа. Найди h1, x2, h2 и работу l."},
+        {1.0, 0.85, 0.1,
+         "Влажный пар 1 МПа, x = 0,85 изоэнтропно расширяется до 0,1 МПа. Найди h1, x2, h2 и работу l."},
         {6.0, 0.99, 0.8, "Пар 6 МПа с сухостью 0,99 расширяется в турбине до 0,8 МПа изоэнтропно. h1, x2, h2, l."},
-        {3.0, 0.9, 0.1, "Адиабатное расширение влажного пара от 3 МПа, x = 0,9 до 0,1 МПа. Перепад и сухость на выходе."},
+        {3.0, 0.9, 0.1,
+         "Адиабатное расширение влажного пара от 3 МПа, x = 0,9 до 0,1 МПа. Перепад и сухость на выходе."},
     };
     for (const Expansion& item : expansions) {
-        keep(append_trace(rows, explain::Profile::Solver, QString::fromUtf8(item.ask),
-                          {{QStringLiteral("isentropic_px"), num({{"p1_MPa", item.p1}, {"x", item.x}, {"p2_MPa", item.p2}})}},
-                          iso_fields, 4, false,
-                          QStringLiteral("Расширение изоэнтропное: энтропия на выходе равна энтропии на входе. ")));
+        keep(append_trace(
+            rows, explain::Profile::Solver, QString::fromUtf8(item.ask),
+            {{QStringLiteral("isentropic_px"), num({{"p1_MPa", item.p1}, {"x", item.x}, {"p2_MPa", item.p2}})}},
+            iso_fields, 4, false,
+            QStringLiteral("Расширение изоэнтропное: энтропия на выходе равна энтропии на входе. ")));
     }
 
-    keep(append_trace(rows, explain::Profile::Solver,
-                      QStringLiteral("В цилиндре 0,8 кг влажного пара при 0,5 МПа и x = 0,7. Изобарный нагрев до 300 °C. "
-                                     "Найди v1, h2, Q, ΔU и L."),
-                      {{QStringLiteral("isobaric_heat"), num({{"m_kg", 0.8}, {"p_MPa", 0.5}, {"x", 0.7}, {"T2_C", 300.0}})}},
-                      heat_fields, 5, false,
-                      QStringLiteral("Нагрев изобарный, в закрытом цилиндре с поршнем. ")));
+    keep(append_trace(
+        rows, explain::Profile::Solver,
+        QStringLiteral("В цилиндре 0,8 кг влажного пара при 0,5 МПа и x = 0,7. Изобарный нагрев до 300 °C. "
+                       "Найди v1, h2, Q, ΔU и L."),
+        {{QStringLiteral("isobaric_heat"), num({{"m_kg", 0.8}, {"p_MPa", 0.5}, {"x", 0.7}, {"T2_C", 300.0}})}},
+        heat_fields, 5, false, QStringLiteral("Нагрев изобарный, в закрытом цилиндре с поршнем. ")));
 
-    QJsonObject superheat = num({{"p_MPa", 10.0}, {"T_C", 500.0}});
+    QJsonObject superheat   = num({{"p_MPa", 10.0}, {"T_C", 500.0}});
     const QJsonObject inlet = parsed(explain::run_tool(QStringLiteral("props_pt"), superheat));
     bool entropy_ok         = false;
     const double entropy    = inlet.value(QStringLiteral("s_kJ_kgK")).toString().toDouble(&entropy_ok);
@@ -334,10 +339,11 @@ int export_agent_traces(const QString& path) {
 
     QJsonObject darcy = num({{"p_MPa", 15.0}, {"T_C", 300.0}, {"d_m", 0.01}, {"G", 3000.0}, {"L_m", 4.0}});
     darcy.insert(QStringLiteral("id"), QStringLiteral("darcy"));
-    keep(append_trace(rows, explain::Profile::Solver,
-                      QStringLiteral("Потеря давления по Дарси на 4 м трубы: 15 МПа, 300 °C, d = 0,01 м, G = 3000."),
-                      {{QStringLiteral("formula"), darcy}}, drop_fields, 2, false,
-                      QStringLiteral("Потеря давления считается по длине трубы. Сначала коэффициент трения, затем перепад. ")));
+    keep(append_trace(
+        rows, explain::Profile::Solver,
+        QStringLiteral("Потеря давления по Дарси на 4 м трубы: 15 МПа, 300 °C, d = 0,01 м, G = 3000."),
+        {{QStringLiteral("formula"), darcy}}, drop_fields, 2, false,
+        QStringLiteral("Потеря давления считается по длине трубы. Сначала коэффициент трения, затем перепад. ")));
 
     QJsonObject rankine = num({{"p1_MPa", 6.0}, {"p2_MPa", 0.1}, {"x", 0.99}, {"eta_oi", 0.85}});
     rankine.insert(QStringLiteral("id"), QStringLiteral("rankine"));
@@ -354,8 +360,7 @@ int export_agent_traces(const QString& path) {
                       {{QStringLiteral("formula"), decay}}, decay_fields, 1, false,
                       QStringLiteral("После останова остаётся доля начальной мощности. ")));
 
-    keep(append_trace(rows, explain::Profile::Solver,
-                      QStringLiteral("Энтальпия воды при 200 МПа и 25 °C."),
+    keep(append_trace(rows, explain::Profile::Solver, QStringLiteral("Энтальпия воды при 200 МПа и 25 °C."),
                       {{QStringLiteral("props_pt"), num({{"p_MPa", 200.0}, {"T_C", 25.0}})}}, h_fields, 1, true));
 
     const struct Lesson {
@@ -391,20 +396,19 @@ int export_agent_traces(const QString& path) {
 
     QJsonObject boil_query;
     boil_query.insert(QStringLiteral("query"), QStringLiteral("температура кипения"));
-    keep(append_trace(rows, explain::Profile::Tutor,
-                      QStringLiteral("Объясни температуру кипения и покажи её при 0,1 МПа."),
-                      {{QStringLiteral("lookup"), boil_query}, {QStringLiteral("sat_p"), num({{"p_MPa", 0.1}})}},
-                      sat_t_fields, 3, false,
-                      QStringLiteral("Давление задано. Температура кипения лежит на линии насыщения. ")));
+    keep(append_trace(
+        rows, explain::Profile::Tutor, QStringLiteral("Объясни температуру кипения и покажи её при 0,1 МПа."),
+        {{QStringLiteral("lookup"), boil_query}, {QStringLiteral("sat_p"), num({{"p_MPa", 0.1}})}}, sat_t_fields, 3,
+        false, QStringLiteral("Давление задано. Температура кипения лежит на линии насыщения. ")));
 
     QJsonObject h_query;
     h_query.insert(QStringLiteral("query"), QStringLiteral("энтальпия"));
-    keep(append_trace(rows, explain::Profile::Tutor,
-                      QStringLiteral("Объясни энтальпию и дай её для насыщенного пара при 1 МПа, x = 1."),
-                      {{QStringLiteral("lookup"), h_query},
-                       {QStringLiteral("props_px"), num({{"p_MPa", 1.0}, {"x", 1.0}})}},
-                      h_fields, 4, false,
-                      QStringLiteral("Насыщенный пар задан давлением и сухостью. Энтальпия берётся из этого состояния. ")));
+    keep(append_trace(
+        rows, explain::Profile::Tutor,
+        QStringLiteral("Объясни энтальпию и дай её для насыщенного пара при 1 МПа, x = 1."),
+        {{QStringLiteral("lookup"), h_query}, {QStringLiteral("props_px"), num({{"p_MPa", 1.0}, {"x", 1.0}})}},
+        h_fields, 4, false,
+        QStringLiteral("Насыщенный пар задан давлением и сухостью. Энтальпия берётся из этого состояния. ")));
 
     QDir().mkpath(QFileInfo(path).absolutePath());
     QFile file(path);

@@ -1,10 +1,9 @@
 // Created by Vadim on 07.10.2026.
 
-#include "vessel/vessel-view.hpp"
-
 #include "undine/equilibrium.hpp"
 #include "undine/if97.hpp"
 #include "vessel/vessel-field.hpp"
+#include "vessel/vessel-view.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -64,7 +63,7 @@ void VesselView::boil_field(double nx, double height, double& lift, double& slop
         const double dx     = nx - double(bubble.x);
         const double gauss  = std::exp(-(dx * dx) / (2.0 * spread * spread));
         const double shiver = bubble.life < 0.0f ? std::sin(-double(bubble.life) * 48.0 + double(bubble.phase))
-                                                  : std::sin(time_ * 6.5 + double(bubble.phase));
+                                                 : std::sin(time_ * 6.5 + double(bubble.phase));
         const double amp    = 0.58 * radius * presence * double(bubble.fade) * (0.78 + 0.22 * shiver);
         lift += -amp * gauss;
         slope += amp * dx / (spread * spread) * gauss;
@@ -94,13 +93,13 @@ double VesselView::surface_rest(double nx, double height) const {
     const double scale  = scene_scale(height);
     const double bow    = height > 1.0 ? capillary_ * scale / height : 0.0;
     const double ripple = height > 1.0 ? std::min(wave_, 9.0) * scale / height : 0.0;
-    const double swell = 0.52 * std::sin(nx * 9.7 + time_ * 2.05) + 0.31 * std::sin(nx * 17.3 - time_ * 1.21 + 1.4) +
+    const double swell  = 0.52 * std::sin(nx * 9.7 + time_ * 2.05) + 0.31 * std::sin(nx * 17.3 - time_ * 1.21 + 1.4) +
                          0.17 * std::sin(nx * 5.3 + time_ * 0.67 + 2.2);
     return (1.0 - fraction_) + bow * (1.0 - edge * edge) + ripple * swell;
 }
 
 double VesselView::surface_at(double nx, double height) const {
-    double lift                 = 0.0;
+    double lift                   = 0.0;
     [[maybe_unused]] double slope = 0.0;
     boil_field(nx, height, lift, slope);
     return surface_rest(nx, height) + 0.032 * ripple_lift(nx) + lift;

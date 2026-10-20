@@ -264,7 +264,7 @@ inline double terminal_rise(double diameter, double rho_l, double rho_g, double 
     if (!(sigma > 1.0e-6)) {
         return std::sqrt(GRAVITY * delta * diameter / (2.0 * rho_l));
     }
-    const double eotvos    = GRAVITY * delta * diameter * diameter / sigma;
+    const double eotvos     = GRAVITY * delta * diameter * diameter / sigma;
     const double shape_drag = (8.0 / 3.0) * eotvos / (eotvos + 4.0);
     double speed = std::sqrt((4.0 / 3.0) * GRAVITY * diameter * delta / (rho_l * std::max(shape_drag, 1.0e-4)));
     for (int step = 0; step < 12; ++step) {

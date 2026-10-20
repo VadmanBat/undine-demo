@@ -49,7 +49,6 @@ QString alpha_from_nu(const Flow& flow, double nusselt, const char* caution) {
     }
     return pack(object);
 }
-
 }
 
 QString calc_reynolds(const QJsonObject& args) {
@@ -71,9 +70,9 @@ QString calc_darcy(const QJsonObject& args) {
     if (!bad.isEmpty()) {
         return bad;
     }
-    double length = 0;
-    double given  = 0;
-    double rough  = 0;
+    double length         = 0;
+    double given          = 0;
+    double rough          = 0;
     const bool has_length = pick_num(args, {"L_m", "L"}, length);
     const bool has_lambda = pick_num(args, {"lambda", "lambda_darcy"}, given);
     pick_num(args, {"eps_m"}, rough);
@@ -90,16 +89,17 @@ QString calc_darcy(const QJsonObject& args) {
         if (flow.reynolds < 2300.0) {
             law    = "64/Re";
             lambda = 64.0 / flow.reynolds;
-        } else if (relative > 0.0) {
+        }
+        else if (relative > 0.0) {
             law    = "Haaland";
             lambda = haaland_lambda(flow.reynolds, relative);
-        } else {
+        }
+        else {
             law    = "Filonenko";
             lambda = filonenko_lambda(flow.reynolds);
         }
     }
-    const double drop_per_m =
-        lambda / flow.diameter * flow.state.density * flow.velocity * flow.velocity / 2.0;
+    const double drop_per_m = lambda / flow.diameter * flow.state.density * flow.velocity * flow.velocity / 2.0;
     QJsonObject object;
     put_flow(object, flow);
     put_num(object, "lambda_darcy", lambda);
@@ -122,9 +122,8 @@ QString calc_blasius(const QJsonObject& args) {
         reynolds = flow.reynolds;
     }
     if (reynolds < 4000.0 || reynolds > 1.0e5) {
-        QJsonObject object = QJsonDocument::fromJson(
-                                 lambda_only(args, blasius_lambda(reynolds), "Blasius").toUtf8())
-                                 .object();
+        QJsonObject object =
+            QJsonDocument::fromJson(lambda_only(args, blasius_lambda(reynolds), "Blasius").toUtf8()).object();
         object.insert(QStringLiteral("caution"),
                       QString::fromUtf8("Блазиус обычно для 4000 < Re < 1e5, гладкая труба, λ Дарси"));
         return pack(object);
@@ -175,7 +174,7 @@ QString calc_loss(const QJsonObject& args) {
     if (!pick_num(args, {"xi", "zeta"}, xi) || !(xi >= 0.0)) {
         return fail("нужен коэффициент местного сопротивления xi");
     }
-    double density = 0;
+    double density  = 0;
     double velocity = 0;
     if (!pick_num(args, {"rho"}, density) || !pick_num(args, {"v_m_s", "v"}, velocity)) {
         Flow flow;
@@ -188,7 +187,8 @@ QString calc_loss(const QJsonObject& args) {
     }
     QJsonObject object;
     put_num(object, "dp_Pa", xi * density * velocity * velocity / 2.0);
-    object.insert(QStringLiteral("note"), QString::fromUtf8("скоростной напор по скорости в том сечении, к которому отнесён xi"));
+    object.insert(QStringLiteral("note"),
+                  QString::fromUtf8("скоростной напор по скорости в том сечении, к которому отнесён xi"));
     return pack(object);
 }
 
@@ -221,7 +221,7 @@ QString calc_head(const QJsonObject& args) {
     double density = 0;
     if (!pick_num(args, {"rho"}, density)) {
         Flow flow;
-        double pressure = 0;
+        double pressure    = 0;
         double temperature = 0;
         if (!pick_num(args, {"p_MPa"}, pressure) || !pick_num(args, {"T_C"}, temperature)) {
             return fail("нужны rho или p_MPa и T_C");
@@ -276,8 +276,7 @@ QString calc_joukowsky(const QJsonObject& args) {
     QJsonObject object;
     put_num(object, "a_m_s", state.speed_of_sound);
     put_num(object, "dp_Pa", state.density * state.speed_of_sound * std::abs(delta_v));
-    object.insert(QStringLiteral("note"),
-                  QString::fromUtf8("Жуковский, прямой гидравлический удар в жёсткой трубе"));
+    object.insert(QStringLiteral("note"), QString::fromUtf8("Жуковский, прямой гидравлический удар в жёсткой трубе"));
     return pack(object);
 }
 
@@ -295,8 +294,7 @@ QString calc_mass_flux(const QJsonObject& args) {
 QString calc_bundle(const QJsonObject& args) {
     double rod   = 0;
     double pitch = 0;
-    if (!pick_num(args, {"d_rod_m"}, rod) || !pick_num(args, {"pitch_m"}, pitch) || !(rod > 0.0) ||
-        !(pitch > rod)) {
+    if (!pick_num(args, {"d_rod_m"}, rod) || !pick_num(args, {"pitch_m"}, pitch) || !(rod > 0.0) || !(pitch > rod)) {
         return fail("нужны d_rod_m и pitch_m > d_rod_m");
     }
     const QString lattice = args.value(QStringLiteral("lattice")).toString().toLower();
@@ -307,7 +305,8 @@ QString calc_bundle(const QJsonObject& args) {
     if (triangular) {
         area = pitch * pitch * std::sqrt(3.0) / 4.0 - PI * rod * rod / 8.0;
         wet  = PI * rod / 2.0;
-    } else {
+    }
+    else {
         area = pitch * pitch - PI * rod * rod / 4.0;
         wet  = PI * rod;
     }
@@ -318,8 +317,8 @@ QString calc_bundle(const QJsonObject& args) {
     put_num(object, "d_h_m", 4.0 * area / wet);
     put_num(object, "A_cell_m2", area);
     object.insert(QStringLiteral("lattice"), triangular ? QStringLiteral("triangular") : QStringLiteral("square"));
-    object.insert(QStringLiteral("note"),
-                  QString::fromUtf8("ячейка пучка: треугольная как у ВВЭР, квадратная как у PWR. Типичный ВВЭР-1000: d=0.0091 м, шаг=0.01275 м"));
+    object.insert(QStringLiteral("note"), QString::fromUtf8("ячейка пучка: треугольная как у ВВЭР, квадратная как у "
+                                                            "PWR. Типичный ВВЭР-1000: d=0.0091 м, шаг=0.01275 м"));
     return pack(object);
 }
 
@@ -332,13 +331,12 @@ QString calc_dittus(const QJsonObject& args) {
     const double exponent = prandtl_exponent(args);
     const double prandtl  = flow.state.prandtl();
     const double nusselt  = 0.023 * std::pow(flow.reynolds, 0.8) * std::pow(prandtl, exponent);
-    QJsonObject object = QJsonDocument::fromJson(
-                             alpha_from_nu(flow, nusselt,
-                                           flow.reynolds < 10000.0
-                                               ? "Re < 10000: Диттус–Боелтер для развитой турбулентности"
-                                               : nullptr)
-                                 .toUtf8())
-                             .object();
+    QJsonObject object =
+        QJsonDocument::fromJson(
+            alpha_from_nu(flow, nusselt,
+                          flow.reynolds < 10000.0 ? "Re < 10000: Диттус–Боелтер для развитой турбулентности" : nullptr)
+                .toUtf8())
+            .object();
     put_num(object, "n_Pr", exponent);
     return pack(object);
 }
@@ -361,10 +359,10 @@ QString calc_mikheev(const QJsonObject& args) {
     }
     const double nusselt = 0.021 * std::pow(flow.reynolds, 0.8) * std::pow(prandtl, 0.43) * correction;
     QJsonObject object =
-        QJsonDocument::fromJson(alpha_from_nu(flow, nusselt, flow.reynolds < 10000.0
-                                                                     ? "Re < 10000: Михеев для турбулентного течения"
-                                                                     : nullptr)
-                                    .toUtf8())
+        QJsonDocument::fromJson(
+            alpha_from_nu(flow, nusselt,
+                          flow.reynolds < 10000.0 ? "Re < 10000: Михеев для турбулентного течения" : nullptr)
+                .toUtf8())
             .object();
     put_num(object, "Pr_correction", correction);
     if (!pick_num(args, {"Tw_C"}, wall)) {
@@ -382,11 +380,10 @@ QString calc_gnielinski(const QJsonObject& args) {
     if (!(flow.reynolds > 3000.0)) {
         return fail("Гниелински для Re > 3000");
     }
-    const double friction = filonenko_lambda(flow.reynolds);
-    const double prandtl  = flow.state.prandtl();
-    const double numerator = (friction / 8.0) * (flow.reynolds - 1000.0) * prandtl;
-    const double denominator =
-        1.0 + 12.7 * std::sqrt(friction / 8.0) * (std::pow(prandtl, 2.0 / 3.0) - 1.0);
+    const double friction    = filonenko_lambda(flow.reynolds);
+    const double prandtl     = flow.state.prandtl();
+    const double numerator   = (friction / 8.0) * (flow.reynolds - 1000.0) * prandtl;
+    const double denominator = 1.0 + 12.7 * std::sqrt(friction / 8.0) * (std::pow(prandtl, 2.0 / 3.0) - 1.0);
     return alpha_from_nu(flow, numerator / denominator, nullptr);
 }
 
@@ -399,11 +396,10 @@ QString calc_petukhov(const QJsonObject& args) {
     if (!(flow.reynolds > 10000.0)) {
         return fail("Петухов для Re > 10000");
     }
-    const double friction = filonenko_lambda(flow.reynolds);
-    const double prandtl  = flow.state.prandtl();
-    const double numerator = (friction / 8.0) * flow.reynolds * prandtl;
-    const double denominator =
-        1.07 + 12.7 * std::sqrt(friction / 8.0) * (std::pow(prandtl, 2.0 / 3.0) - 1.0);
+    const double friction    = filonenko_lambda(flow.reynolds);
+    const double prandtl     = flow.state.prandtl();
+    const double numerator   = (friction / 8.0) * flow.reynolds * prandtl;
+    const double denominator = 1.07 + 12.7 * std::sqrt(friction / 8.0) * (std::pow(prandtl, 2.0 / 3.0) - 1.0);
     return alpha_from_nu(flow, numerator / denominator, nullptr);
 }
 
@@ -416,17 +412,16 @@ QString calc_laminar(const QJsonObject& args) {
     double flux_bc = 1;
     pick_num(args, {"heat_flux_bc"}, flux_bc);
     const double nusselt = flux_bc < 0.5 ? 3.66 : 4.364;
-    const char* caution =
-        flow.reynolds > 2300.0 ? "Re > 2300: это Nu стабилизированного ламинарного течения" : nullptr;
+    const char* caution = flow.reynolds > 2300.0 ? "Re > 2300: это Nu стабилизированного ламинарного течения" : nullptr;
     return alpha_from_nu(flow, nusselt, caution);
 }
 
 namespace {
 QString churchill(const QJsonObject& args, double lead, double prandtl_factor, bool plate) {
-    double pressure = 0;
-    double fluid    = 0;
-    double wall     = 0;
-    double length   = 0;
+    double pressure        = 0;
+    double fluid           = 0;
+    double wall            = 0;
+    double length          = 0;
     const char* length_key = plate ? "L_m" : "d_m";
     if (!pick_num(args, {"p_MPa"}, pressure) || !pick_num(args, {"T_C"}, fluid) || !pick_num(args, {"Tw_C"}, wall) ||
         !pick_num(args, {length_key}, length)) {
@@ -439,7 +434,7 @@ QString churchill(const QJsonObject& args, double lead, double prandtl_factor, b
     if (!bad.isEmpty()) {
         return bad;
     }
-    const double film_c = 0.5 * (fluid + wall);
+    const double film_c       = 0.5 * (fluid + wall);
     const undine::State state = undine::if97::at(pressure * 1.0e6, film_c + 273.15);
     if (!(state.density > 0.0) || !(state.viscosity > 0.0) || !(state.thermal_conductivity > 0.0)) {
         return fail("нет свойств плёнки");
@@ -449,8 +444,8 @@ QString churchill(const QJsonObject& args, double lead, double prandtl_factor, b
         return fail("не удалось взять коэффициент расширения из IF97");
     }
     const double kinematic = state.viscosity / state.density;
-    const double rayleigh  = GRAVITY * beta * std::abs(wall - fluid) * length * length * length / (kinematic * kinematic) *
-                            state.prandtl();
+    const double rayleigh =
+        GRAVITY * beta * std::abs(wall - fluid) * length * length * length / (kinematic * kinematic) * state.prandtl();
     const double group = std::pow(rayleigh, 1.0 / 6.0) /
                          std::pow(1.0 + std::pow(prandtl_factor / state.prandtl(), 9.0 / 16.0), 8.0 / 27.0);
     const double nusselt = (lead + 0.387 * group) * (lead + 0.387 * group);
@@ -472,20 +467,23 @@ QString calc_churchill_cyl(const QJsonObject& args) {
 }
 
 QString calc_newton(const QJsonObject& args) {
-    double flux  = 0;
-    double alpha = 0;
-    double delta = 0;
+    double flux          = 0;
+    double alpha         = 0;
+    double delta         = 0;
     const bool has_flux  = pick_num(args, {"q_W_m2"}, flux);
     const bool has_alpha = pick_num(args, {"alpha_W_m2K"}, alpha);
     const bool has_delta = pick_num(args, {"dT_K"}, delta);
     QJsonObject object;
     if (has_flux && has_alpha && alpha != 0.0) {
         put_num(object, "dT_K", flux / alpha);
-    } else if (has_flux && has_delta && delta != 0.0) {
+    }
+    else if (has_flux && has_delta && delta != 0.0) {
         put_num(object, "alpha_W_m2K", flux / delta);
-    } else if (has_alpha && has_delta) {
+    }
+    else if (has_alpha && has_delta) {
         put_num(object, "q_W_m2", alpha * delta);
-    } else {
+    }
+    else {
         return fail("нужны два из q_W_m2, alpha_W_m2K, dT_K");
     }
     return pack(object);

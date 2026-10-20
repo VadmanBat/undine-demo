@@ -4,14 +4,13 @@
 
 #include <algorithm>
 #include <cmath>
-
 #include <QFont>
-#include <QVector>
 #include <QFontInfo>
 #include <QFontMetricsF>
 #include <QPainter>
 #include <QPainterPath>
 #include <QPen>
+#include <QVector>
 
 namespace {
 struct Node {
@@ -20,8 +19,8 @@ struct Node {
     QString text;
     bool italic = true;
     QVector<int> kids;
-    int sup     = -1;
-    int sub     = -1;
+    int sup       = -1;
+    int sub       = -1;
     qreal width   = 0;
     qreal ascent  = 0;
     qreal descent = 0;
@@ -44,16 +43,15 @@ QString command_glyph(const QString& name) {
         const char* glyph;
     };
     const Pair table[] = {
-        {"alpha", "α"},   {"beta", "β"},     {"gamma", "γ"},   {"delta", "δ"},   {"epsilon", "ε"},
-        {"varepsilon", "ε"}, {"zeta", "ζ"},  {"eta", "η"},     {"theta", "θ"},   {"kappa", "κ"},
-        {"lambda", "λ"},  {"mu", "μ"},       {"nu", "ν"},      {"xi", "ξ"},      {"pi", "π"},
-        {"rho", "ρ"},     {"sigma", "σ"},    {"tau", "τ"},     {"phi", "φ"},     {"varphi", "φ"},
-        {"chi", "χ"},     {"psi", "ψ"},      {"omega", "ω"},   {"Gamma", "Γ"},   {"Delta", "Δ"},
-        {"Theta", "Θ"},   {"Lambda", "Λ"},   {"Xi", "Ξ"},      {"Pi", "Π"},      {"Sigma", "Σ"},
-        {"Phi", "Φ"},     {"Psi", "Ψ"},      {"Omega", "Ω"},   {"cdot", "·"},    {"times", "×"},
-        {"leq", "≤"},     {"le", "≤"},       {"geq", "≥"},     {"ge", "≥"},      {"neq", "≠"},
-        {"approx", "≈"},  {"pm", "±"},       {"infty", "∞"},   {"partial", "∂"}, {"ldots", "…"},
-        {"cdots", "⋯"},   {"rightarrow", "→"}, {"to", "→"},    {"quad", " "},    {"qquad", "  "},
+        {"alpha", "α"}, {"beta", "β"},    {"gamma", "γ"},  {"delta", "δ"}, {"epsilon", "ε"},    {"varepsilon", "ε"},
+        {"zeta", "ζ"},  {"eta", "η"},     {"theta", "θ"},  {"kappa", "κ"}, {"lambda", "λ"},     {"mu", "μ"},
+        {"nu", "ν"},    {"xi", "ξ"},      {"pi", "π"},     {"rho", "ρ"},   {"sigma", "σ"},      {"tau", "τ"},
+        {"phi", "φ"},   {"varphi", "φ"},  {"chi", "χ"},    {"psi", "ψ"},   {"omega", "ω"},      {"Gamma", "Γ"},
+        {"Delta", "Δ"}, {"Theta", "Θ"},   {"Lambda", "Λ"}, {"Xi", "Ξ"},    {"Pi", "Π"},         {"Sigma", "Σ"},
+        {"Phi", "Φ"},   {"Psi", "Ψ"},     {"Omega", "Ω"},  {"cdot", "·"},  {"times", "×"},      {"leq", "≤"},
+        {"le", "≤"},    {"geq", "≥"},     {"ge", "≥"},     {"neq", "≠"},   {"approx", "≈"},     {"pm", "±"},
+        {"infty", "∞"}, {"partial", "∂"}, {"ldots", "…"},  {"cdots", "⋯"}, {"rightarrow", "→"}, {"to", "→"},
+        {"quad", " "},  {"qquad", "  "},
     };
     for (const Pair& pair : table) {
         if (name == QLatin1String(pair.name)) {
@@ -200,10 +198,9 @@ int Parser::parse_atom() {
         return parse_command();
     }
     const QChar mark = peek();
-    if (mark == QLatin1Char('+') || mark == QLatin1Char('-') || mark == QLatin1Char('=') ||
-        mark == QLatin1Char('/') || mark == QLatin1Char('(') || mark == QLatin1Char(')') ||
-        mark == QLatin1Char('[') || mark == QLatin1Char(']') || mark == QLatin1Char('|') ||
-        mark == QLatin1Char(',') || mark == QLatin1Char(':')) {
+    if (mark == QLatin1Char('+') || mark == QLatin1Char('-') || mark == QLatin1Char('=') || mark == QLatin1Char('/') ||
+        mark == QLatin1Char('(') || mark == QLatin1Char(')') || mark == QLatin1Char('[') || mark == QLatin1Char(']') ||
+        mark == QLatin1Char('|') || mark == QLatin1Char(',') || mark == QLatin1Char(':')) {
         ++index_;
         return atom(QString(mark), false);
     }
@@ -250,7 +247,8 @@ int Parser::parse_scripts(int base) {
         }
         if (mark == QLatin1Char('^')) {
             sup = script;
-        } else {
+        }
+        else {
             sub = script;
         }
     }
@@ -266,7 +264,7 @@ int Parser::parse_scripts(int base) {
 }
 
 int Parser::parse_row(bool group) {
-    const int row = add(Node{});
+    const int row    = add(Node{});
     nodes_[row].kind = Node::Kind::Row;
     QVector<int> kids;
     while (!eof()) {
@@ -304,8 +302,8 @@ void measure(QVector<Node>& nodes, int index, qreal pixel) {
         return;
     }
     if (node.kind == Node::Kind::Row) {
-        qreal width = 0;
-        qreal ascent = metrics.ascent() * 0.2;
+        qreal width   = 0;
+        qreal ascent  = metrics.ascent() * 0.2;
         qreal descent = metrics.descent() * 0.2;
         for (const int kid : node.kids) {
             measure(nodes, kid, pixel);
@@ -345,7 +343,7 @@ void measure(QVector<Node>& nodes, int index, qreal pixel) {
     if (node.sub >= 0) {
         measure(nodes, node.sub, script);
     }
-    const Node& base = nodes[node.kids.value(0)];
+    const Node& base  = nodes[node.kids.value(0)];
     const qreal extra = std::max(node.sup >= 0 ? nodes[node.sup].width : 0, node.sub >= 0 ? nodes[node.sub].width : 0);
     node.width        = base.width + extra + pixel * 0.05;
     node.ascent       = base.ascent + (node.sup >= 0 ? nodes[node.sup].ascent * 0.55 : 0);
@@ -438,8 +436,8 @@ QImage paint_math(const QString& tex, const QColor& color, qreal device_ratio) {
     }
     constexpr qreal pixel = 18.0;
     measure(parser.nodes(), root, pixel);
-    const Node& box = parser.nodes().at(root);
-    const qreal pad = pixel * 0.2;
+    const Node& box       = parser.nodes().at(root);
+    const qreal pad       = pixel * 0.2;
     const qreal logical_w = box.width + pad * 2.0;
     const qreal logical_h = box.ascent + box.descent + pad * 2.0;
     QImage image(std::max(2, int(std::ceil(logical_w * ratio))), std::max(2, int(std::ceil(logical_h * ratio))),

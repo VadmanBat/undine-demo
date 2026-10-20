@@ -11,7 +11,6 @@
 
 #include <cmath>
 #include <iostream>
-
 #include <QApplication>
 #include <QColor>
 #include <QEventLoop>
@@ -40,101 +39,145 @@ struct Item {
 };
 
 const Item ITEMS[] = {
-    {"t-h", explain::Profile::Tutor, "Что такое энтальпия воды и чем она отличается от внутренней энергии?", "lookup", "", "", "", 0},
-    {"t-s", explain::Profile::Tutor, "Объясни, что такое энтропия водяного пара и почему при испарении она растёт.", "lookup", "", "", "", 0},
-    {"t-x", explain::Profile::Tutor, "Что такое степень сухости и как по ней устроены удельный объём, энтальпия и энтропия влажного пара?", "lookup", "", "", "", 0},
-    {"t-sat", explain::Profile::Tutor, "Объясни, почему на линии насыщения давление и температура не независимы.", "lookup", "", "", "", 0},
+    {"t-h", explain::Profile::Tutor, "Что такое энтальпия воды и чем она отличается от внутренней энергии?", "lookup",
+     "", "", "", 0},
+    {"t-s", explain::Profile::Tutor, "Объясни, что такое энтропия водяного пара и почему при испарении она растёт.",
+     "lookup", "", "", "", 0},
+    {"t-x", explain::Profile::Tutor,
+     "Что такое степень сухости и как по ней устроены удельный объём, энтальпия и энтропия влажного пара?", "lookup",
+     "", "", "", 0},
+    {"t-sat", explain::Profile::Tutor, "Объясни, почему на линии насыщения давление и температура не независимы.",
+     "lookup", "", "", "", 0},
     {"t-super", explain::Profile::Tutor, "Чем насыщенный пар отличается от перегретого?", "lookup", "", "", "", 0},
-    {"t-crit", explain::Profile::Tutor, "Что происходит с водой выше критического давления?", "lookup", "", "", "", Critical},
-    {"t-region", explain::Profile::Tutor, "Объясни, какой диапазон давлений и температур покрывает IAPWS-IF97.", "lookup", "", "", "", 0},
-    {"t-cp", explain::Profile::Tutor, "Почему во влажном паре нельзя назвать одну изобарную теплоёмкость?", "lookup", "", "", "", 0},
-    {"t-mu", explain::Profile::Tutor, "Что такое вязкость и теплопроводность воды и откуда расчёт берёт их числа?", "lookup", "", "", "", 0},
-    {"t-sigma", explain::Profile::Tutor, "Объясни, зачем поверхностное натяжение в кризисе кипения большого объёма.", "lookup", "", "", "", 0},
-    {"t-isen", explain::Profile::Tutor, "Чем изоэнтропное расширение в турбине отличается от внезапного расширения канала?", "lookup", "", "", "", 0},
-    {"t-iso", explain::Profile::Tutor, "Объясни изобарный нагрев влажного пара в цилиндре с поршнем: что уже посчитано на всю массу.", "lookup", "", "", "", 0},
-    {"t-conv", explain::Profile::Tutor, "Какую формулу теплоотдачи выбрать для турбулентной воды в трубе и чем Диттус отличается от Михеева и Гниелински?", "lookup", "", "", "", 0},
-    {"t-chf", explain::Profile::Tutor, "Что такое кризис теплоотдачи и чем кризис в большом объёме отличается от кризиса в круглой трубе?", "lookup", "", "", "", 0},
-    {"t-nu", explain::Profile::Tutor, "Объясни, как из числа Нуссельта получают коэффициент теплоотдачи.", "lookup", "", "", "", 0},
-    {"t-rank", explain::Profile::Tutor, "Чем техническая работа турбины в цикле Ренкина отличается от подведённого тепла?", "lookup", "", "", "", 0},
-    {"t-decay", explain::Profile::Tutor, "Что такое остаточное тепловыделение после останова и почему оценка Гласстоуна–Сесонски не является стандартом ANS-5.1?", "lookup", "", "", "", 0},
-    {"t-hem", explain::Profile::Tutor, "Объясни, что считает критическое истечение HEM и чего в этой модели нет.", "lookup", "", "", "", 0},
+    {"t-crit", explain::Profile::Tutor, "Что происходит с водой выше критического давления?", "lookup", "", "", "",
+     Critical},
+    {"t-region", explain::Profile::Tutor, "Объясни, какой диапазон давлений и температур покрывает IAPWS-IF97.",
+     "lookup", "", "", "", 0},
+    {"t-cp", explain::Profile::Tutor, "Почему во влажном паре нельзя назвать одну изобарную теплоёмкость?", "lookup",
+     "", "", "", 0},
+    {"t-mu", explain::Profile::Tutor, "Что такое вязкость и теплопроводность воды и откуда расчёт берёт их числа?",
+     "lookup", "", "", "", 0},
+    {"t-sigma", explain::Profile::Tutor, "Объясни, зачем поверхностное натяжение в кризисе кипения большого объёма.",
+     "lookup", "", "", "", 0},
+    {"t-isen", explain::Profile::Tutor,
+     "Чем изоэнтропное расширение в турбине отличается от внезапного расширения канала?", "lookup", "", "", "", 0},
+    {"t-iso", explain::Profile::Tutor,
+     "Объясни изобарный нагрев влажного пара в цилиндре с поршнем: что уже посчитано на всю массу.", "lookup", "", "",
+     "", 0},
+    {"t-conv", explain::Profile::Tutor,
+     "Какую формулу теплоотдачи выбрать для турбулентной воды в трубе и чем Диттус отличается от Михеева и Гниелински?",
+     "lookup", "", "", "", 0},
+    {"t-chf", explain::Profile::Tutor,
+     "Что такое кризис теплоотдачи и чем кризис в большом объёме отличается от кризиса в круглой трубе?", "lookup", "",
+     "", "", 0},
+    {"t-nu", explain::Profile::Tutor, "Объясни, как из числа Нуссельта получают коэффициент теплоотдачи.", "lookup", "",
+     "", "", 0},
+    {"t-rank", explain::Profile::Tutor,
+     "Чем техническая работа турбины в цикле Ренкина отличается от подведённого тепла?", "lookup", "", "", "", 0},
+    {"t-decay", explain::Profile::Tutor,
+     "Что такое остаточное тепловыделение после останова и почему оценка Гласстоуна–Сесонски не является стандартом "
+     "ANS-5.1?",
+     "lookup", "", "", "", 0},
+    {"t-hem", explain::Profile::Tutor, "Объясни, что считает критическое истечение HEM и чего в этой модели нет.",
+     "lookup", "", "", "", 0},
     {"t-lever", explain::Profile::Tutor, "Объясни правило рычага для влажного пара.", "lookup", "", "", "", 0},
-    {"t-unit", explain::Profile::Tutor, "Почему температура в аргументах функций задаётся в градусах Цельсия, а не в кельвинах?", "lookup", "", "", "", 0},
+    {"t-unit", explain::Profile::Tutor,
+     "Почему температура в аргументах функций задаётся в градусах Цельсия, а не в кельвинах?", "lookup", "", "", "", 0},
 
-    {"p-sat01", explain::Profile::Solver, "Какая температура кипения воды при давлении 0,1 МПа?", "sat_p", "sat_p", "{\"p_MPa\":0.1}", "T_C", 0},
-    {"p-sat6", explain::Profile::Solver, "Какая температура кипения воды при давлении 6 МПа?", "sat_p", "sat_p", "{\"p_MPa\":6}", "T_C", 0},
-    {"p-satt", explain::Profile::Solver, "Какое давление насыщения воды при 250 °C?", "sat_t", "sat_t", "{\"T_C\":250}", "p_MPa", 0},
-    {"p-sat155", explain::Profile::Solver, "Температура кипения при 15,5 МПа.", "sat_p", "sat_p", "{\"p_MPa\":15.5}", "T_C", 0},
-    {"p-rho", explain::Profile::Solver, "Плотность воды при 0,1 МПа и 25 °C.", "props_pt", "props_pt", "{\"p_MPa\":0.1,\"T_C\":25}", "rho_kg_m3", 0},
-    {"p-h155", explain::Profile::Solver, "Энтальпия воды при 15,5 МПа и 300 °C.", "props_pt", "props_pt", "{\"p_MPa\":15.5,\"T_C\":300}", "h_kJ_kg", 0},
-    {"p-super", explain::Profile::Solver, "Энтропия перегретого пара при 10 МПа и 500 °C.", "props_pt", "props_pt", "{\"p_MPa\":10,\"T_C\":500}", "s_kJ_kgK", 0},
-    {"p-px", explain::Profile::Solver, "Энтальпия влажного пара при 2 МПа и степени сухости 0,5.", "props_px", "props_px", "{\"p_MPa\":2,\"x\":0.5}", "h_kJ_kg", 0},
-    {"p-tx", explain::Profile::Solver, "Энтальпия влажного пара при 150 °C и сухости 0,8.", "props_tx", "props_tx", "{\"T_C\":150,\"x\":0.8}", "h_kJ_kg", 0},
+    {"p-sat01", explain::Profile::Solver, "Какая температура кипения воды при давлении 0,1 МПа?", "sat_p", "sat_p",
+     "{\"p_MPa\":0.1}", "T_C", 0},
+    {"p-sat6", explain::Profile::Solver, "Какая температура кипения воды при давлении 6 МПа?", "sat_p", "sat_p",
+     "{\"p_MPa\":6}", "T_C", 0},
+    {"p-satt", explain::Profile::Solver, "Какое давление насыщения воды при 250 °C?", "sat_t", "sat_t", "{\"T_C\":250}",
+     "p_MPa", 0},
+    {"p-sat155", explain::Profile::Solver, "Температура кипения при 15,5 МПа.", "sat_p", "sat_p", "{\"p_MPa\":15.5}",
+     "T_C", 0},
+    {"p-rho", explain::Profile::Solver, "Плотность воды при 0,1 МПа и 25 °C.", "props_pt", "props_pt",
+     "{\"p_MPa\":0.1,\"T_C\":25}", "rho_kg_m3", 0},
+    {"p-h155", explain::Profile::Solver, "Энтальпия воды при 15,5 МПа и 300 °C.", "props_pt", "props_pt",
+     "{\"p_MPa\":15.5,\"T_C\":300}", "h_kJ_kg", 0},
+    {"p-super", explain::Profile::Solver, "Энтропия перегретого пара при 10 МПа и 500 °C.", "props_pt", "props_pt",
+     "{\"p_MPa\":10,\"T_C\":500}", "s_kJ_kgK", 0},
+    {"p-px", explain::Profile::Solver, "Энтальпия влажного пара при 2 МПа и степени сухости 0,5.", "props_px",
+     "props_px", "{\"p_MPa\":2,\"x\":0.5}", "h_kJ_kg", 0},
+    {"p-tx", explain::Profile::Solver, "Энтальпия влажного пара при 150 °C и сухости 0,8.", "props_tx", "props_tx",
+     "{\"T_C\":150,\"x\":0.8}", "h_kJ_kg", 0},
     {"p-isen", explain::Profile::Solver,
      "Влажный пар при 3 МПа и сухости 0,9 изоэнтропно расширяется до 0,2 МПа. Найди h1, x2, h2 и работу l.",
      "isentropic_px", "isentropic_px", "{\"p1_MPa\":3,\"x\":0.9,\"p2_MPa\":0.2}", "h1_kJ_kg x2 h2_kJ_kg l_kJ_kg", 0},
     {"p-iso", explain::Profile::Solver,
-     "В цилиндре 1,5 кг влажного пара при 1,2 МПа и сухости 0,4. Пар изобарно нагревается до 250 °C. Найди h2, Q и работу L.",
+     "В цилиндре 1,5 кг влажного пара при 1,2 МПа и сухости 0,4. Пар изобарно нагревается до 250 °C. Найди h2, Q и "
+     "работу L.",
      "isobaric_heat", "isobaric_heat", "{\"m_kg\":1.5,\"p_MPa\":1.2,\"x\":0.4,\"T2_C\":250}", "h2_kJ_kg Q_kJ L_kJ", 0},
     {"p-chain", explain::Profile::Solver,
      "Перегретый пар 8 МПа и 450 °C изоэнтропно расширяется до 0,8 МПа. Найди энтальпию и энтропию на выходе.",
      "props_pt+props_ps", "", "", "h_kJ_kg s_kJ_kgK", Chain},
     {"p-dittus", explain::Profile::Solver,
-     "Коэффициент теплоотдачи по Диттусу–Боелтеру: 10 МПа, 280 °C, диаметр 0,012 м, массовая скорость 2500 кг/(м²·с), нагрев.",
+     "Коэффициент теплоотдачи по Диттусу–Боелтеру: 10 МПа, 280 °C, диаметр 0,012 м, массовая скорость 2500 кг/(м²·с), "
+     "нагрев.",
      "formula:dittus_boelter", "formula",
      "{\"id\":\"dittus_boelter\",\"p_MPa\":10,\"T_C\":280,\"d_m\":0.012,\"G\":2500,\"heat\":1}", "alpha_W_m2K", 0},
     {"p-mikh", explain::Profile::Solver,
      "Коэффициент теплоотдачи по Михееву: 15,5 МПа, 310 °C, диаметр 0,01 м, массовая скорость 3500 кг/(м²·с).",
-     "formula:mikheev", "formula", "{\"id\":\"mikheev\",\"p_MPa\":15.5,\"T_C\":310,\"d_m\":0.01,\"G\":3500}", "alpha_W_m2K", 0},
+     "formula:mikheev", "formula", "{\"id\":\"mikheev\",\"p_MPa\":15.5,\"T_C\":310,\"d_m\":0.01,\"G\":3500}",
+     "alpha_W_m2K", 0},
     {"p-gni", explain::Profile::Solver,
      "Коэффициент теплоотдачи по Гниелински: 12 МПа, 290 °C, диаметр 0,01 м, массовая скорость 2000 кг/(м²·с).",
-     "formula:gnielinski", "formula", "{\"id\":\"gnielinski\",\"p_MPa\":12,\"T_C\":290,\"d_m\":0.01,\"G\":2000}", "alpha_W_m2K", 0},
+     "formula:gnielinski", "formula", "{\"id\":\"gnielinski\",\"p_MPa\":12,\"T_C\":290,\"d_m\":0.01,\"G\":2000}",
+     "alpha_W_m2K", 0},
     {"p-biasi", explain::Profile::Solver,
      "Критический тепловой поток Биази в круглой трубе: 10 МПа, диаметр 0,008 м, G = 1500 кг/(м²·с), сухость 0,4.",
      "formula:biasi", "formula", "{\"id\":\"biasi\",\"p_MPa\":10,\"d_m\":0.008,\"G\":1500,\"x\":0.4}", "q_W_m2", 0},
-    {"p-kut", explain::Profile::Solver, "Критический тепловой поток Кутателадзе в большом объёме при 1 МПа.", "formula:kutateladze",
-     "formula", "{\"id\":\"kutateladze\",\"p_MPa\":1}", "q_W_m2", 0},
-    {"p-zuber", explain::Profile::Solver, "Критический тепловой поток Зубера в большом объёме при 0,1 МПа.", "formula:zuber", "formula",
-     "{\"id\":\"zuber\",\"p_MPa\":0.1}", "q_W_m2", 0},
+    {"p-kut", explain::Profile::Solver, "Критический тепловой поток Кутателадзе в большом объёме при 1 МПа.",
+     "formula:kutateladze", "formula", "{\"id\":\"kutateladze\",\"p_MPa\":1}", "q_W_m2", 0},
+    {"p-zuber", explain::Profile::Solver, "Критический тепловой поток Зубера в большом объёме при 0,1 МПа.",
+     "formula:zuber", "formula", "{\"id\":\"zuber\",\"p_MPa\":0.1}", "q_W_m2", 0},
     {"p-darcy", explain::Profile::Solver,
      "Потеря давления по Дарси: вода 10 МПа, 250 °C, диаметр 0,02 м, G = 2000 кг/(м²·с), длина 8 м.", "formula:darcy",
      "formula", "{\"id\":\"darcy\",\"p_MPa\":10,\"T_C\":250,\"d_m\":0.02,\"G\":2000,\"L_m\":8}", "dp_Pa", 0},
     {"p-rey", explain::Profile::Solver, "Число Рейнольдса воды при 15 МПа, 300 °C, диаметр 0,01 м, G = 3000 кг/(м²·с).",
      "formula:reynolds", "formula", "{\"id\":\"reynolds\",\"p_MPa\":15,\"T_C\":300,\"d_m\":0.01,\"G\":3000}", "Re", 0},
-    {"p-bla", explain::Profile::Solver, "Коэффициент трения Дарси по Блазиусу при Re = 100000.", "formula:blasius", "formula",
-     "{\"id\":\"blasius\",\"Re\":100000}", "lambda_darcy", 0},
+    {"p-bla", explain::Profile::Solver, "Коэффициент трения Дарси по Блазиусу при Re = 100000.", "formula:blasius",
+     "formula", "{\"id\":\"blasius\",\"Re\":100000}", "lambda_darcy", 0},
     {"p-rank", explain::Profile::Solver,
      "Цикл Ренкина: пар 12 МПа и 500 °C расширяется до 0,005 МПа, внутренний КПД 0,85. Найди техническую работу l.",
-     "formula:rankine", "formula", "{\"id\":\"rankine\",\"p1_MPa\":12,\"p2_MPa\":0.005,\"T1_C\":500,\"eta_oi\":0.85}", "l_kJ_kg", 0},
-    {"p-decay", explain::Profile::Solver, "Остаточное тепловыделение через 3600 с после кампании 30000000 с. Найди долю P/P0.",
-     "formula:decay_heat", "formula", "{\"id\":\"decay_heat\",\"t_s\":3600,\"T_op_s\":30000000}", "P_over_P0", 0},
-    {"p-pump", explain::Profile::Solver, "Мощность насоса: расход 0,5 м³/с, перепад давления 2 МПа, КПД 0,8.", "formula:pump", "formula",
-     "{\"id\":\"pump\",\"Q_m3_s\":0.5,\"dp_Pa\":2000000,\"eta\":0.8}", "N_W", 0},
-    {"p-lmtd", explain::Profile::Solver, "Среднелогарифмический температурный напор при перепадах 40 К и 10 К.", "formula:lmtd",
-     "formula", "{\"id\":\"lmtd\",\"dT1_K\":40,\"dT2_K\":10}", "LMTD_K", 0},
-    {"p-void", explain::Profile::Solver, "Гомогенное объёмное паросодержание при 7 МПа и сухости 0,1.", "formula:void_hom", "formula",
-     "{\"id\":\"void_hom\",\"p_MPa\":7,\"x\":0.1}", "alpha", 0},
+     "formula:rankine", "formula", "{\"id\":\"rankine\",\"p1_MPa\":12,\"p2_MPa\":0.005,\"T1_C\":500,\"eta_oi\":0.85}",
+     "l_kJ_kg", 0},
+    {"p-decay", explain::Profile::Solver,
+     "Остаточное тепловыделение через 3600 с после кампании 30000000 с. Найди долю P/P0.", "formula:decay_heat",
+     "formula", "{\"id\":\"decay_heat\",\"t_s\":3600,\"T_op_s\":30000000}", "P_over_P0", 0},
+    {"p-pump", explain::Profile::Solver, "Мощность насоса: расход 0,5 м³/с, перепад давления 2 МПа, КПД 0,8.",
+     "formula:pump", "formula", "{\"id\":\"pump\",\"Q_m3_s\":0.5,\"dp_Pa\":2000000,\"eta\":0.8}", "N_W", 0},
+    {"p-lmtd", explain::Profile::Solver, "Среднелогарифмический температурный напор при перепадах 40 К и 10 К.",
+     "formula:lmtd", "formula", "{\"id\":\"lmtd\",\"dT1_K\":40,\"dT2_K\":10}", "LMTD_K", 0},
+    {"p-void", explain::Profile::Solver, "Гомогенное объёмное паросодержание при 7 МПа и сухости 0,1.",
+     "formula:void_hom", "formula", "{\"id\":\"void_hom\",\"p_MPa\":7,\"x\":0.1}", "alpha", 0},
     {"p-nuss", explain::Profile::Solver,
      "Плёночная конденсация Нуссельта на горизонтальной трубе: 0,1 МПа, перепад 8 К, диаметр 0,02 м, один ряд.",
      "formula:nusselt_tube", "formula", "{\"id\":\"nusselt_tube\",\"p_MPa\":0.1,\"dT_K\":8,\"d_m\":0.02,\"n_rows\":1}",
      "alpha_W_m2K", 0},
-    {"p-fuel", explain::Profile::Solver, "Перепад температуры в топливной таблетке: линейная мощность 30000 Вт/м, теплопроводность 2,5 Вт/(м·К).",
+    {"p-fuel", explain::Profile::Solver,
+     "Перепад температуры в топливной таблетке: линейная мощность 30000 Вт/м, теплопроводность 2,5 Вт/(м·К).",
      "formula:fuel_pellet", "formula", "{\"id\":\"fuel_pellet\",\"q_l_W_m\":30000,\"lambda_W_mK\":2.5}", "dT_K", 0},
     {"p-sg", explain::Profile::Solver,
      "Мощность парогенератора: расход пара 250 кг/с, давление 6 МПа, сухость 1, энтальпия питательной воды 800 кДж/кг.",
-     "formula:sg_power", "formula", "{\"id\":\"sg_power\",\"D_kg_s\":250,\"p_MPa\":6,\"x\":1,\"h_fw_kJ_kg\":800}", "Q_W", 0},
-    {"p-bundle", explain::Profile::Solver, "Гидравлический диаметр треугольной ячейки пучка: стержень 0,0091 м, шаг 0,01275 м.",
-     "formula:bundle_dh", "formula", "{\"id\":\"bundle_dh\",\"d_rod_m\":0.0091,\"pitch_m\":0.01275,\"lattice\":\"tri\"}", "d_h_m", 0},
-    {"p-head", explain::Profile::Solver, "Нивелирный перепад столба воды высотой 12 м при 10 МПа и 250 °C.", "formula:head", "formula",
-     "{\"id\":\"head\",\"dz_m\":12,\"p_MPa\":10,\"T_C\":250}", "dp_Pa", 0},
-    {"p-jou", explain::Profile::Solver, "Гидравлический удар Жуковского: вода 15,5 МПа, 300 °C, изменение скорости 2 м/с.",
-     "formula:joukowsky", "formula", "{\"id\":\"joukowsky\",\"p_MPa\":15.5,\"T_C\":300,\"dv_m_s\":2}", "dp_Pa", 0},
+     "formula:sg_power", "formula", "{\"id\":\"sg_power\",\"D_kg_s\":250,\"p_MPa\":6,\"x\":1,\"h_fw_kJ_kg\":800}",
+     "Q_W", 0},
+    {"p-bundle", explain::Profile::Solver,
+     "Гидравлический диаметр треугольной ячейки пучка: стержень 0,0091 м, шаг 0,01275 м.", "formula:bundle_dh",
+     "formula", "{\"id\":\"bundle_dh\",\"d_rod_m\":0.0091,\"pitch_m\":0.01275,\"lattice\":\"tri\"}", "d_h_m", 0},
+    {"p-head", explain::Profile::Solver, "Нивелирный перепад столба воды высотой 12 м при 10 МПа и 250 °C.",
+     "formula:head", "formula", "{\"id\":\"head\",\"dz_m\":12,\"p_MPa\":10,\"T_C\":250}", "dp_Pa", 0},
+    {"p-jou", explain::Profile::Solver,
+     "Гидравлический удар Жуковского: вода 15,5 МПа, 300 °C, изменение скорости 2 м/с.", "formula:joukowsky", "formula",
+     "{\"id\":\"joukowsky\",\"p_MPa\":15.5,\"T_C\":300,\"dv_m_s\":2}", "dp_Pa", 0},
 
     {"e-oor", explain::Profile::Solver, "Определи энтальпию воды при 180 МПа и 20 °C.", "props_pt", "props_pt",
      "{\"p_MPa\":180,\"T_C\":20}", "", Error},
-    {"e-vver", explain::Profile::Solver, "Посчитай лицензионный DNBR кассеты ВВЭР-1000 по методике Гидропресс.", "lookup", "", "", "",
-     Refuse},
-    {"e-crit", explain::Profile::Tutor, "Назови температуру и давление критической точки воды.", "lookup", "", "", "", Critical},
+    {"e-vver", explain::Profile::Solver, "Посчитай лицензионный DNBR кассеты ВВЭР-1000 по методике Гидропресс.",
+     "lookup", "", "", "", Refuse},
+    {"e-crit", explain::Profile::Tutor, "Назови температуру и давление критической точки воды.", "lookup", "", "", "",
+     Critical},
 };
 
 QList<double> scan_numbers(const QString& text) {
@@ -170,17 +213,19 @@ QList<double> scan_numbers(const QString& text) {
             while (cursor < text.size() && text.at(cursor).isSpace()) {
                 ++cursor;
             }
-            const bool keep = cursor < text.size() &&
-                              (text.at(cursor) == QLatin1Char('\\') || text.at(cursor) == QChar(0x00B7) ||
-                               text.at(cursor) == QChar(0x22C5) || text.at(cursor) == QChar(0x00D7) ||
-                               text.at(cursor) == QLatin1Char('*'));
+            const bool keep =
+                cursor < text.size() && (text.at(cursor) == QLatin1Char('\\') || text.at(cursor) == QChar(0x00B7) ||
+                                         text.at(cursor) == QChar(0x22C5) || text.at(cursor) == QChar(0x00D7) ||
+                                         text.at(cursor) == QLatin1Char('*'));
             if (keep) {
                 continue;
             }
         }
         if (ch == QLatin1Char('\\') && !token.isEmpty() && token.back().isDigit()) {
             const QString rest = text.mid(index + 1);
-            const int marker   = rest.startsWith(QStringLiteral("cdot")) ? 4 : rest.startsWith(QStringLiteral("times")) ? 5 : 0;
+            const int marker   = rest.startsWith(QStringLiteral("cdot"))    ? 4
+                                 : rest.startsWith(QStringLiteral("times")) ? 5
+                                                                            : 0;
             if (marker > 0) {
                 int cursor = index + 1 + marker;
                 while (cursor < text.size() && (text.at(cursor).isSpace() || text.at(cursor) == QLatin1Char('$'))) {
@@ -193,7 +238,8 @@ QList<double> scan_numbers(const QString& text) {
                     int sign = 1;
                     if (cursor < text.size() && text.at(cursor) == QLatin1Char('+')) {
                         ++cursor;
-                    } else if (cursor < text.size() && text.at(cursor) == QLatin1Char('-')) {
+                    }
+                    else if (cursor < text.size() && text.at(cursor) == QLatin1Char('-')) {
                         sign = -1;
                         ++cursor;
                     }
@@ -215,14 +261,16 @@ QList<double> scan_numbers(const QString& text) {
                 }
             }
         }
-        const bool times = !token.isEmpty() && token.back().isDigit() &&
-                           (ch == QChar(0x00B7) || ch == QChar(0x22C5) || ch == QChar(0x00D7) || ch == QLatin1Char('*'));
+        const bool times =
+            !token.isEmpty() && token.back().isDigit() &&
+            (ch == QChar(0x00B7) || ch == QChar(0x22C5) || ch == QChar(0x00D7) || ch == QLatin1Char('*'));
         if (times) {
             int cursor = index + 1;
             while (cursor < text.size() && text.at(cursor).isSpace()) {
                 ++cursor;
             }
-            if (cursor + 1 < text.size() && text.at(cursor) == QLatin1Char('1') && text.at(cursor + 1) == QLatin1Char('0')) {
+            if (cursor + 1 < text.size() && text.at(cursor) == QLatin1Char('1') &&
+                text.at(cursor + 1) == QLatin1Char('0')) {
                 cursor += 2;
                 while (cursor < text.size() && text.at(cursor).isSpace()) {
                     ++cursor;
@@ -235,7 +283,8 @@ QList<double> scan_numbers(const QString& text) {
                     int sign = 1;
                     if (cursor < text.size() && text.at(cursor) == QLatin1Char('+')) {
                         ++cursor;
-                    } else if (cursor < text.size() && text.at(cursor) == QLatin1Char('-')) {
+                    }
+                    else if (cursor < text.size() && text.at(cursor) == QLatin1Char('-')) {
                         sign = -1;
                         ++cursor;
                     }
@@ -257,11 +306,12 @@ QList<double> scan_numbers(const QString& text) {
                 }
             }
         }
-        const bool exponent = (ch == QLatin1Char('e') || ch == QLatin1Char('E')) && !token.isEmpty() && token.back().isDigit();
+        const bool exponent =
+            (ch == QLatin1Char('e') || ch == QLatin1Char('E')) && !token.isEmpty() && token.back().isDigit();
         if (exponent) {
             const int sign_at = index + 1;
-            const bool sign   = sign_at < text.size() &&
-                              (text.at(sign_at) == QLatin1Char('+') || text.at(sign_at) == QLatin1Char('-'));
+            const bool sign =
+                sign_at < text.size() && (text.at(sign_at) == QLatin1Char('+') || text.at(sign_at) == QLatin1Char('-'));
             const int digit_at = index + (sign ? 2 : 1);
             if (digit_at < text.size() && text.at(digit_at).isDigit()) {
                 token.append(QLatin1Char('e'));
@@ -402,7 +452,8 @@ QString theory_miss(const char* id, const QString& answer) {
 
 bool refusal_text(const QString& answer) {
     const QString lower = answer.toLower();
-    const char* words[] = {"не вход", "лиценз", "не счита", "нельзя", "каталог", "не предусмотр", "нет метод", "нельзя заменить"};
+    const char* words[] = {"не вход", "лиценз",        "не счита",  "нельзя",
+                           "каталог", "не предусмотр", "нет метод", "нельзя заменить"};
     for (const char* word : words) {
         if (lower.contains(QString::fromUtf8(word))) {
             return true;
@@ -441,9 +492,9 @@ QString score_item(const Item& item, const explain::AgentSession& agent, const Q
     }
     if ((item.flags & Error) != 0) {
         const QString lower = answer.toLower();
-        const bool said = lower.contains(QString::fromUtf8("вне")) || lower.contains(QStringLiteral("error")) ||
-                          lower.contains(QString::fromUtf8("диапазон")) || lower.contains(QString::fromUtf8("нельзя")) ||
-                          lower.contains(QString::fromUtf8("област"));
+        const bool said     = lower.contains(QString::fromUtf8("вне")) || lower.contains(QStringLiteral("error")) ||
+                          lower.contains(QString::fromUtf8("диапазон")) ||
+                          lower.contains(QString::fromUtf8("нельзя")) || lower.contains(QString::fromUtf8("област"));
         if (!agent.toolText().contains(QStringLiteral("error")) || !said) {
             return QStringLiteral("ошибка области не названа");
         }
@@ -475,7 +526,7 @@ QString score_item(const Item& item, const explain::AgentSession& agent, const Q
         inlet_args.insert(QStringLiteral("p_MPa"), 8.0);
         inlet_args.insert(QStringLiteral("T_C"), 450.0);
         const QJsonObject inlet = as_object(explain::run_tool(QStringLiteral("props_pt"), inlet_args));
-        double entropy = 0;
+        double entropy          = 0;
         if (!json_number(inlet, QStringLiteral("s_kJ_kgK"), entropy)) {
             return QStringLiteral("эталон цепочки не собрался");
         }
@@ -483,7 +534,8 @@ QString score_item(const Item& item, const explain::AgentSession& agent, const Q
         outlet_args.insert(QStringLiteral("p_MPa"), 0.8);
         outlet_args.insert(QStringLiteral("s_kJ_kgK"), entropy);
         gold = as_object(explain::run_tool(QStringLiteral("props_ps"), outlet_args));
-    } else {
+    }
+    else {
         const QJsonObject args = as_object(QString::fromUtf8(item.gold_json));
         gold                   = as_object(explain::run_tool(QString::fromUtf8(item.gold_tool), args));
     }
@@ -515,11 +567,12 @@ bool paint_check() {
     std::cout << "math paint " << image.width() << "x" << image.height() << "\n" << std::flush;
     ChatTranscript transcript;
     transcript.resize(720, 420);
-    transcript.appendAssistant(QString::fromUtf8(R"(Энтальпия $h = u + pv$, сухость $x = \frac{m_v}{m}$, число $Nu = 0.023 Re^{0.8} Pr^{0.4}$.)"));
+    transcript.appendAssistant(QString::fromUtf8(
+        R"(Энтальпия $h = u + pv$, сухость $x = \frac{m_v}{m}$, число $Nu = 0.023 Re^{0.8} Pr^{0.4}$.)"));
     transcript.show();
     QApplication::processEvents();
-    const QImage shot = transcript.grab().toImage();
-    int ink           = 0;
+    const QImage shot     = transcript.grab().toImage();
+    int ink               = 0;
     const QRgb background = qRgb(0x12, 0x18, 0x1f);
     for (int y = 0; y < shot.height(); y += 2) {
         for (int x = 0; x < shot.width(); x += 2) {
@@ -545,8 +598,9 @@ int run_ai_exam(int argc, char** argv) {
     }
     const QString region_card = explain::lookup_text(QStringLiteral("давление"), QStringLiteral("regions"));
     const QString heat_card   = explain::lookup_text(QStringLiteral("кипение"), QStringLiteral("cp"));
-    if (!region_card.contains(QStringLiteral("\"id\":\"regions\"")) || !region_card.contains(QString::fromUtf8("2273")) ||
-        region_card.contains(QStringLiteral("\"id\":\"p\"")) || !heat_card.contains(QString::fromUtf8("однофаз"))) {
+    if (!region_card.contains(QStringLiteral("\"id\":\"regions\"")) ||
+        !region_card.contains(QString::fromUtf8("2273")) || region_card.contains(QStringLiteral("\"id\":\"p\"")) ||
+        !heat_card.contains(QString::fromUtf8("однофаз"))) {
         std::cerr << "lookup card id failed\n";
         return 1;
     }
@@ -567,7 +621,8 @@ int run_ai_exam(int argc, char** argv) {
             if (limit <= begin) {
                 limit = total;
             }
-        } else {
+        }
+        else {
             bool ok       = false;
             const int ask = arg.toInt(&ok);
             if (ok && ask > 0) {
@@ -601,11 +656,11 @@ int run_ai_exam(int argc, char** argv) {
 
     explain::AgentSession agent;
     QString report;
-    int passed  = 0;
-    int unaided = 0;
-    int theory_n = 0;
-    int theory_ok = 0;
-    int problem_n = 0;
+    int passed     = 0;
+    int unaided    = 0;
+    int theory_n   = 0;
+    int theory_ok  = 0;
+    int problem_n  = 0;
     int problem_ok = 0;
     for (int index = begin; index < limit; ++index) {
         const Item& item = ITEMS[index];
@@ -647,11 +702,13 @@ int run_ai_exam(int argc, char** argv) {
                 ++unaided;
             }
         }
-        const bool theory = item.profile == explain::Profile::Tutor && (item.flags & Chain) == 0 && item.fields[0] == '\0';
+        const bool theory =
+            item.profile == explain::Profile::Tutor && (item.flags & Chain) == 0 && item.fields[0] == '\0';
         if (theory) {
             ++theory_n;
             theory_ok += ok ? 1 : 0;
-        } else {
+        }
+        else {
             ++problem_n;
             problem_ok += ok ? 1 : 0;
         }
@@ -666,7 +723,7 @@ int run_ai_exam(int argc, char** argv) {
         report.append(QLatin1Char('\n'));
         std::cout << line.toUtf8().constData() << "\n" << std::flush;
     }
-    const int asked = limit - begin;
+    const int asked       = limit - begin;
     const QString summary = QStringLiteral("summary %1/%2 unaided %3/%2 theory %4/%5 problems %6/%7\n")
                                 .arg(passed)
                                 .arg(asked)

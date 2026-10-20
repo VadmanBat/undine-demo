@@ -6,7 +6,6 @@
 
 #include <algorithm>
 #include <cmath>
-
 #include <QFrame>
 #include <QHBoxLayout>
 #include <QLabel>
@@ -15,10 +14,10 @@
 #include <QScrollBar>
 #include <QSizePolicy>
 #include <QTextBlockFormat>
-#include <QUrl>
 #include <QTextBrowser>
 #include <QTextCursor>
 #include <QTimer>
+#include <QUrl>
 #include <QVBoxLayout>
 
 namespace {
@@ -60,9 +59,9 @@ void write_rich(QTextBrowser* view, const QString& text, const QColor& color, in
     base.setFont(font);
     cursor.setCharFormat(base);
     const qreal ratio = std::max(1.0, view->devicePixelRatioF());
-    int serial         = 0;
-    bool bold          = false;
-    qsizetype index    = 0;
+    int serial        = 0;
+    bool bold         = false;
+    qsizetype index   = 0;
     while (index < text.size()) {
         if (text.mid(index, 2) == QLatin1String("$$")) {
             const int end = text.indexOf(QStringLiteral("$$"), index + 2);
@@ -75,7 +74,7 @@ void write_rich(QTextBrowser* view, const QString& text, const QColor& color, in
             continue;
         }
         if (text.mid(index, 2) == QLatin1String("\\(") || text.mid(index, 2) == QLatin1String("\\[")) {
-            const bool display = text.at(index + 1) == QLatin1Char('[');
+            const bool display  = text.at(index + 1) == QLatin1Char('[');
             const QString close = display ? QStringLiteral("\\]") : QStringLiteral("\\)");
             index += 2;
             const int end = text.indexOf(close, index);
@@ -98,7 +97,7 @@ void write_rich(QTextBrowser* view, const QString& text, const QColor& color, in
             continue;
         }
         if (text.mid(index, 2) == QLatin1String("**")) {
-            bold = !bold;
+            bold                   = !bold;
             QTextCharFormat format = base;
             format.setFontWeight(bold ? QFont::DemiBold : QFont::Normal);
             cursor.setCharFormat(format);
@@ -106,12 +105,9 @@ void write_rich(QTextBrowser* view, const QString& text, const QColor& color, in
             continue;
         }
         const qsizetype markers[] = {
-            text.indexOf(QStringLiteral("$$"), index),
-            text.indexOf(QLatin1Char('$'), index),
-            text.indexOf(QStringLiteral("\\("), index),
-            text.indexOf(QStringLiteral("\\["), index),
-            text.indexOf(QStringLiteral("**"), index),
-            text.indexOf(QLatin1Char('\n'), index),
+            text.indexOf(QStringLiteral("$$"), index),  text.indexOf(QLatin1Char('$'), index),
+            text.indexOf(QStringLiteral("\\("), index), text.indexOf(QStringLiteral("\\["), index),
+            text.indexOf(QStringLiteral("**"), index),  text.indexOf(QLatin1Char('\n'), index),
         };
         qsizetype next = text.size();
         for (const qsizetype marker : markers) {
@@ -165,7 +161,7 @@ ChatTranscript::ChatTranscript(QWidget* parent) : QWidget(parent) {
     column_ = new QVBoxLayout(host_);
     column_->setContentsMargins(4, 8, 4, 8);
     column_->setSpacing(2);
-    empty_ = new QWidget(host_);
+    empty_             = new QWidget(host_);
     auto* empty_layout = new QVBoxLayout(empty_);
     empty_layout->setContentsMargins(24, 48, 24, 12);
     empty_layout->setSpacing(8);
@@ -212,9 +208,9 @@ void ChatTranscript::setThought(const QString& text) {
         label->setTextInteractionFlags(Qt::TextSelectableByMouse);
         label->setAlignment(Qt::AlignLeft | Qt::AlignTop);
         label->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Minimum);
-        label->setStyleSheet(QStringLiteral(
-            "QLabel { color: #8b9cb0; font-size: 13px; background: transparent; "
-            "padding: 2px 8px 8px 12px; margin-left: 16px; border-left: 2px solid #2c3a4a; }"));
+        label->setStyleSheet(
+            QStringLiteral("QLabel { color: #8b9cb0; font-size: 13px; background: transparent; "
+                           "padding: 2px 8px 8px 12px; margin-left: 16px; border-left: 2px solid #2c3a4a; }"));
         column_->insertWidget(column_->count() - 1, label);
         thoughts_.append(label);
         thought_ = label;
@@ -242,9 +238,9 @@ void ChatTranscript::clearLog() {
 void ChatTranscript::append_row(bool user, const QString& text) {
     empty_->hide();
     Row row;
-    row.user = user;
-    row.text = text;
-    row.wrap = new QWidget(host_);
+    row.user   = user;
+    row.text   = text;
+    row.wrap   = new QWidget(host_);
     auto* line = new QHBoxLayout(row.wrap);
     line->setContentsMargins(8, 6, 8, 6);
     line->setSpacing(0);
@@ -257,7 +253,8 @@ void ChatTranscript::append_row(bool user, const QString& text) {
         inside->addWidget(row.view);
         line->addStretch(1);
         line->addWidget(bubble, 0, Qt::AlignTop);
-    } else {
+    }
+    else {
         line->addWidget(row.view, 1);
         line->addSpacing(28);
     }

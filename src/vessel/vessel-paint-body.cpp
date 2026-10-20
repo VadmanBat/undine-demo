@@ -1,10 +1,9 @@
 // Created by Vadim on 07.10.2026.
 
-#include "vessel/vessel-view.hpp"
-
 #include "undine/equilibrium.hpp"
 #include "undine/if97.hpp"
 #include "vessel/vessel-field.hpp"
+#include "vessel/vessel-view.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -114,4 +113,3 @@ void VesselView::draw_ticks(QPainter& painter, const QRectF& glass) const {
         painter.drawLine(QPointF(glass.right() + 4.0, y), QPointF(glass.right() + 9.0, y));
     }
 }
-

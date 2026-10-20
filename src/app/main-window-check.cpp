@@ -1,18 +1,17 @@
 // Created by Vadim on 07.10.2026.
 
-#include "app/main-window.hpp"
-
 #include "ai/formulas.hpp"
 #include "ai/water-tools.hpp"
+#include "app/main-window.hpp"
 #include "undine/if97.hpp"
 #include "vessel/vessel-view.hpp"
 
 #include <cmath>
 #include <iostream>
-#include <QJsonDocument>
 #include <QComboBox>
 #include <QDoubleSpinBox>
 #include <QImage>
+#include <QJsonDocument>
 #include <QTabBar>
 #include <QTableWidget>
 
@@ -23,13 +22,13 @@ QString cell_text(const QTableWidget* table, int row, int column) {
 }
 
 bool formula_near(const char* key, const QJsonObject& args, double expected, double relative) {
-    const QString body = explain::run_formula(args);
+    const QString body       = explain::run_formula(args);
     const QJsonObject object = QJsonDocument::fromJson(body.toUtf8()).object();
     if (object.contains(QStringLiteral("error"))) {
         std::cout << "formula " << object.value(QStringLiteral("error")).toString().toStdString() << "\n";
         return false;
     }
-    bool parsed = false;
+    bool parsed        = false;
     const double value = object.value(QLatin1String(key)).toString().toDouble(&parsed);
     if (!parsed || std::abs(value - expected) > relative * std::abs(expected)) {
         std::cout << key << " " << object.value(QLatin1String(key)).toString().toStdString() << "\n";
@@ -84,8 +83,7 @@ bool MainWindow::selfCheck() {
 
     tabs_->setCurrentIndex(static_cast<int>(QueryMode::SaturationPressure));
     recompute();
-    if (cell_text(results_, 0, 1) != QStringLiteral("Жидкость") ||
-        cell_text(results_, 0, 2) != QStringLiteral("Пар")) {
+    if (cell_text(results_, 0, 1) != QStringLiteral("Жидкость") || cell_text(results_, 0, 2) != QStringLiteral("Пар")) {
         std::cout << "saturation " << cell_text(results_, 0, 1).toStdString() << " / "
                   << cell_text(results_, 0, 2).toStdString() << "\n";
         return false;
@@ -117,8 +115,7 @@ bool MainWindow::selfCheck() {
     const double work          = inlet.enthalpy - outlet.enthalpy;
     if (!(inlet.enthalpy > 2.0e6 && inlet.enthalpy < 3.0e6) || !(outlet.quality > 0.5 && outlet.quality < 1.0) ||
         !(work > 2.0e5)) {
-        std::cout << "turbine h1 " << inlet.enthalpy << " x2 " << outlet.quality << " h2 " << outlet.enthalpy
-                  << "\n";
+        std::cout << "turbine h1 " << inlet.enthalpy << " x2 " << outlet.quality << " h2 " << outlet.enthalpy << "\n";
         return false;
     }
 
@@ -142,10 +139,9 @@ bool MainWindow::selfCheck() {
     QJsonObject pool;
     pool.insert(QStringLiteral("id"), QStringLiteral("kutateladze"));
     pool.insert(QStringLiteral("p_MPa"), 0.1);
-    const QJsonObject pool_body =
-        QJsonDocument::fromJson(explain::run_formula(pool).toUtf8()).object();
-    bool pool_ok = false;
-    const double pool_flux = pool_body.value(QStringLiteral("q_W_m2")).toString().toDouble(&pool_ok);
+    const QJsonObject pool_body = QJsonDocument::fromJson(explain::run_formula(pool).toUtf8()).object();
+    bool pool_ok                = false;
+    const double pool_flux      = pool_body.value(QStringLiteral("q_W_m2")).toString().toDouble(&pool_ok);
     if (!pool_ok || pool_flux < 1.0e6 || pool_flux > 1.4e6) {
         std::cout << "kutateladze " << pool_body.value(QStringLiteral("q_W_m2")).toString().toStdString() << " "
                   << pool_body.value(QStringLiteral("error")).toString().toStdString() << "\n";
@@ -169,15 +165,15 @@ bool MainWindow::selfCheck() {
     dit.insert(QStringLiteral("d_m"), 0.01);
     dit.insert(QStringLiteral("G"), 3000.0);
     const QJsonObject dit_body = QJsonDocument::fromJson(explain::run_formula(dit).toUtf8()).object();
-    bool re_ok = false;
-    bool pr_ok = false;
-    bool nu_ok = false;
-    bool alpha_ok = false;
-    const double re = dit_body.value(QStringLiteral("Re")).toString().toDouble(&re_ok);
-    const double pr = dit_body.value(QStringLiteral("Pr")).toString().toDouble(&pr_ok);
-    const double nu = dit_body.value(QStringLiteral("Nu")).toString().toDouble(&nu_ok);
-    const double alpha = dit_body.value(QStringLiteral("alpha_W_m2K")).toString().toDouble(&alpha_ok);
-    const double expected_nu = 0.023 * std::pow(re, 0.8) * std::pow(pr, 0.4);
+    bool re_ok                 = false;
+    bool pr_ok                 = false;
+    bool nu_ok                 = false;
+    bool alpha_ok              = false;
+    const double re            = dit_body.value(QStringLiteral("Re")).toString().toDouble(&re_ok);
+    const double pr            = dit_body.value(QStringLiteral("Pr")).toString().toDouble(&pr_ok);
+    const double nu            = dit_body.value(QStringLiteral("Nu")).toString().toDouble(&nu_ok);
+    const double alpha         = dit_body.value(QStringLiteral("alpha_W_m2K")).toString().toDouble(&alpha_ok);
+    const double expected_nu   = 0.023 * std::pow(re, 0.8) * std::pow(pr, 0.4);
     if (!re_ok || !pr_ok || !nu_ok || !alpha_ok || !(alpha > 5000.0) || !(alpha < 80000.0) ||
         std::abs(nu - expected_nu) > 0.01 * expected_nu) {
         std::cout << "dittus " << explain::run_formula(dit).toStdString() << "\n";
@@ -198,8 +194,8 @@ bool MainWindow::selfCheck() {
     decay.insert(QStringLiteral("t_s"), 86400.0);
     decay.insert(QStringLiteral("T_op_s"), 3.156e7);
     const QJsonObject decay_body = QJsonDocument::fromJson(explain::run_formula(decay).toUtf8()).object();
-    bool decay_ok = false;
-    const double fraction = decay_body.value(QStringLiteral("P_over_P0")).toString().toDouble(&decay_ok);
+    bool decay_ok                = false;
+    const double fraction        = decay_body.value(QStringLiteral("P_over_P0")).toString().toDouble(&decay_ok);
     if (!decay_ok || fraction < 0.004 || fraction > 0.006) {
         std::cout << "decay " << decay_body.value(QStringLiteral("P_over_P0")).toString().toStdString() << "\n";
         return false;
@@ -225,18 +221,17 @@ bool MainWindow::selfCheck() {
         value   = cylinder_body.value(QLatin1String(key)).toString().toDouble(&ok);
         return ok;
     };
-    double v1 = 0;
-    double h2 = 0;
-    double heat = 0;
-    double energy = 0;
+    double v1             = 0;
+    double h2             = 0;
+    double heat           = 0;
+    double energy         = 0;
     double expansion_work = 0;
     if (cylinder_body.contains(QStringLiteral("error")) || !cylinder_num("v1_m3_kg", v1) ||
         !cylinder_num("h2_kJ_kg", h2) || !cylinder_num("Q_kJ", heat) || !cylinder_num("dU_kJ", energy) ||
-        !cylinder_num("L_kJ", expansion_work) || std::abs(v1 - 0.262691) > 0.001 ||
-        std::abs(h2 - 3064.6) > 0.1 || std::abs(heat - 759.092) > 0.05 || std::abs(energy - 655.127) > 0.05 ||
+        !cylinder_num("L_kJ", expansion_work) || std::abs(v1 - 0.262691) > 0.001 || std::abs(h2 - 3064.6) > 0.1 ||
+        std::abs(heat - 759.092) > 0.05 || std::abs(energy - 655.127) > 0.05 ||
         std::abs(expansion_work - 103.965) > 0.05 || std::abs(heat - energy - expansion_work) > 0.02) {
-        std::cout << "cylinder " << QJsonDocument(cylinder_body).toJson(QJsonDocument::Compact).toStdString()
-                  << "\n";
+        std::cout << "cylinder " << QJsonDocument(cylinder_body).toJson(QJsonDocument::Compact).toStdString() << "\n";
         return false;
     }
     return true;

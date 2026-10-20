@@ -1,7 +1,7 @@
-#include "app/main-window.hpp"
 #include "ai/ai-exam.hpp"
 #include "ai/llama-session.hpp"
 #include "ai/trace-export.hpp"
+#include "app/main-window.hpp"
 
 #include <iostream>
 #include <QApplication>
@@ -11,8 +11,8 @@
 int main(int argc, char* argv[]) {
     if (argc > 1 && std::string(argv[1]) == "--export-traces") {
         QCoreApplication application(argc, argv);
-        const QString path = argc > 2 ? QString::fromLocal8Bit(argv[2])
-                                      : QString::fromUtf8(UNDINE_DEMO_ROOT "/data/agent-traces.jsonl");
+        const QString path =
+            argc > 2 ? QString::fromLocal8Bit(argv[2]) : QString::fromUtf8(UNDINE_DEMO_ROOT "/data/agent-traces.jsonl");
         return export_agent_traces(path);
     }
     if (argc > 1 && std::string(argv[1]) == "--explain-smoke") {

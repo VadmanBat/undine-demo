@@ -1,10 +1,9 @@
 // Created by Vadim on 07.10.2026.
 
-#include "vessel/vessel-view.hpp"
-
 #include "undine/equilibrium.hpp"
 #include "undine/if97.hpp"
 #include "vessel/vessel-field.hpp"
+#include "vessel/vessel-view.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -36,8 +35,8 @@ void VesselView::draw_boil_mist(QPainter& painter, const QRectF& glass) const {
     const double ry = glass.height() * (0.055 + 0.025 * mist_);
     const double rx = glass.width() * 0.30;
     for (int index = 0; index < 4; ++index) {
-        const double nx = std::clamp(0.16 + 0.23 * index + 0.035 * std::sin(time_ * (0.55 + 0.12 * index) + index), 0.08,
-                                      0.92);
+        const double nx =
+            std::clamp(0.16 + 0.23 * index + 0.035 * std::sin(time_ * (0.55 + 0.12 * index) + index), 0.08, 0.92);
         const double ny = std::max(0.0, surface_at(nx, glass.height()) - 0.02);
         const QPointF at(glass.left() + nx * glass.width(), glass.top() + ny * glass.height());
         const int crown = int((58.0 + 18.0 * (index % 2)) * mist_);
@@ -54,9 +53,9 @@ void VesselView::draw_boil_mist(QPainter& painter, const QRectF& glass) const {
 void VesselView::draw_bubbles(QPainter& painter, const QRectF& glass) const {
     const double scale = scene_scale(glass.height());
     for (const Particle& bubble : bubbles_) {
-        const bool popping       = bubble.life < 0.0f;
-        const double phase       = popping ? std::clamp(-double(bubble.life) / 0.22, 0.0, 1.0) : 1.0;
-        const double visibility  = double(bubble.fade) * phase;
+        const bool popping      = bubble.life < 0.0f;
+        const double phase      = popping ? std::clamp(-double(bubble.life) / 0.22, 0.0, 1.0) : 1.0;
+        const double visibility = double(bubble.fade) * phase;
         if (bubble.life == 0.0f || visibility < 0.02) {
             continue;
         }

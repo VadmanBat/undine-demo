@@ -1,9 +1,8 @@
 // Created by Vadim on 07.10.2026.
 
-#include "app/main-window.hpp"
-
 #include "ai/explain-panel.hpp"
 #include "ai/llama-session.hpp"
+#include "app/main-window.hpp"
 #include "vessel/vessel-view.hpp"
 
 #include <QAbstractItemView>
@@ -219,8 +218,8 @@ void MainWindow::build_ui() {
     stack_ = new QStackedWidget(central);
     root->addWidget(stack_, 1);
 
-    work_          = new QWidget(stack_);
-    auto* columns  = new QHBoxLayout(work_);
+    work_         = new QWidget(stack_);
+    auto* columns = new QHBoxLayout(work_);
     columns->setContentsMargins(0, 0, 0, 0);
     columns->setSpacing(12);
 
@@ -231,11 +230,11 @@ void MainWindow::build_ui() {
     inputs_layout->setContentsMargins(16, 16, 16, 16);
     inputs_layout->setSpacing(10);
 
-    pressure_    = make_spin(inputs);
-    temperature_ = make_spin(inputs);
-    enthalpy_    = make_spin(inputs);
-    entropy_     = make_spin(inputs);
-    quality_     = make_spin(inputs);
+    pressure_          = make_spin(inputs);
+    temperature_       = make_spin(inputs);
+    enthalpy_          = make_spin(inputs);
+    entropy_           = make_spin(inputs);
+    quality_           = make_spin(inputs);
     pressure_units_    = make_units(inputs, units::Quantity::Pressure);
     temperature_units_ = make_units(inputs, units::Quantity::Temperature);
     enthalpy_units_    = make_units(inputs, units::Quantity::Enthalpy);
@@ -247,12 +246,14 @@ void MainWindow::build_ui() {
     tune_spin(entropy_, units::Quantity::Entropy, entropy_unit_, entropy_j_);
     tune_spin(quality_, units::Quantity::Quality, quality_unit_, vapor_fraction_);
 
-    pressure_row_    = make_row(inputs, QStringLiteral("P"), QStringLiteral("Давление"), pressure_, pressure_units_);
-    temperature_row_ = make_row(inputs, QStringLiteral("T"), QStringLiteral("Температура"), temperature_, temperature_units_);
-    enthalpy_row_    = make_row(inputs, QStringLiteral("h"), QStringLiteral("Удельная энтальпия"), enthalpy_, enthalpy_units_);
-    entropy_row_     = make_row(inputs, QStringLiteral("s"), QStringLiteral("Удельная энтропия"), entropy_, entropy_units_);
-    quality_row_     = make_row(inputs, QStringLiteral("x"), QStringLiteral("Паросодержание, массовая доля пара"), quality_,
-                                quality_units_);
+    pressure_row_ = make_row(inputs, QStringLiteral("P"), QStringLiteral("Давление"), pressure_, pressure_units_);
+    temperature_row_ =
+        make_row(inputs, QStringLiteral("T"), QStringLiteral("Температура"), temperature_, temperature_units_);
+    enthalpy_row_ =
+        make_row(inputs, QStringLiteral("h"), QStringLiteral("Удельная энтальпия"), enthalpy_, enthalpy_units_);
+    entropy_row_ = make_row(inputs, QStringLiteral("s"), QStringLiteral("Удельная энтропия"), entropy_, entropy_units_);
+    quality_row_ = make_row(inputs, QStringLiteral("x"), QStringLiteral("Паросодержание, массовая доля пара"), quality_,
+                            quality_units_);
     inputs_layout->addWidget(pressure_row_);
     inputs_layout->addWidget(temperature_row_);
     inputs_layout->addWidget(enthalpy_row_);
