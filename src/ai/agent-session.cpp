@@ -83,7 +83,7 @@ bool asks_expansion(const QString& question) {
 bool asks_theory(const QString& question) {
     const QString lower = question.toLower();
     const char* words[] = {"что такое", "объясни",  "зависим",      "отличи", "смысл", "почему",
-                           "зачем",     "физическ", "что происход", "чем ",   "назови"};
+                           "зачем",     "физическ", "что происход", "чем ",   "назови", "влия"};
     for (const char* word : words) {
         if (contains_word(lower, word)) {
             return true;
@@ -277,6 +277,15 @@ QString route_card_id(const QString& question) {
     }
     if (has("изобар") || has("поршн")) {
         return QStringLiteral("isobaric");
+    }
+    if (has("влия") && has("давлен")) {
+        return QStringLiteral("effect-p");
+    }
+    if (has("влия") && has("температур")) {
+        return QStringLiteral("effect-T");
+    }
+    if (has("влия") && has("сухост")) {
+        return QStringLiteral("effect-x");
     }
     if (has("сухост") || has("паросодержан")) {
         return QStringLiteral("x");
@@ -710,6 +719,10 @@ bool asks_number(const QString& question) {
 }
 
 QString plain_answer(QString text) {
+    const int think_end = text.indexOf(QStringLiteral("</think>"));
+    if (think_end >= 0) {
+        text = text.mid(think_end + 8);
+    }
     text.remove(QStringLiteral("<|im_end|>"));
     text.remove(QStringLiteral("<|im_start|>"));
     int from = 0;
@@ -1625,6 +1638,11 @@ QString quote_prompt(const QString& answer, const QString& tools, const QString&
 }
 
 AgentStep AgentSession::take(const QJsonObject& message) {
+    const QString reasoning = message.value(QStringLiteral("reasoning_content")).toString().trimmed();
+    if (!reasoning.isEmpty()) {
+        thought_.append(reasoning);
+        thought_.append(QLatin1Char('\n'));
+    }
     QJsonArray calls      = tool_calls_from(message);
     const QString lower_q = question_.toLower();
     const bool named_task =

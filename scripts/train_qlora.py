@@ -1,8 +1,8 @@
 # QLoRA on DeepSeek-R1-Distill-Qwen-7B from data/agent-traces.jsonl.
 # The chat template is data/deepseek-r1-chat.jinja, the same file llama-server loads.
-# llama-server is started with --reasoning off, which sets enable_thinking=false.
-# The chat template then closes the forced-open think block, and the labels are
-# only the following assistant turn.
+# llama-server is started with --reasoning on, so the prompt ends in an open think
+# block. Labels cover that think text and the following tool call or answer.
+# Checkpoints that do not carry this objective are not resumed.
 
 import json
 import os
@@ -15,6 +15,7 @@ from transformers import (
     AutoTokenizer,
     BitsAndBytesConfig,
     Trainer,
+    TrainerCallback,
     TrainingArguments,
 )
 
@@ -25,7 +26,10 @@ TEMPLATE = ROOT / "data" / "deepseek-r1-chat.jinja"
 BASE = "unsloth/DeepSeek-R1-Distill-Qwen-7B-bnb-4bit"
 BASE_REVISION = "5c46879548e720d7b7d640251a09926b92627fcd"
 ADAPTER = ROOT / "models" / "undine-lora"
+CHECKPOINTS = ADAPTER.parent / "undine-lora-think-checkpoints"
 LIMIT = 4096
+OBJECTIVE = "think-chains-v1"
+HEADER = "<｜Assistant｜>"
 
 
 def load_rows():
@@ -43,7 +47,7 @@ def render(tokenizer, messages, tools, add_generation_prompt):
         tools=tools,
         tokenize=False,
         add_generation_prompt=add_generation_prompt,
-        enable_thinking=False,
+        enable_thinking=True,
     )
 
 
@@ -65,12 +69,17 @@ def build_pairs(tokenizer, tools, rows):
                 continue
             prompt = render(tokenizer, messages[:index], tools, add_generation_prompt=True)
             piece = assistant_piece(tokenizer, messages[:index], message, tools)
-            header = "<｜Assistant｜>"
-            if not prompt.endswith("</think>\n") or not piece.startswith(header):
-                raise RuntimeError("chat template and --reasoning off prompt diverged")
-            piece = piece[len(header) :]
+            think = message.get("think")
+            if not isinstance(think, str) or not think.strip():
+                raise RuntimeError("assistant turn has no think")
+            if "<think>" in think or "</think>" in think:
+                raise RuntimeError("think must be plain text")
+            if not prompt.endswith("<think>\n") or not piece.startswith(HEADER):
+                raise RuntimeError("chat template and --reasoning on prompt diverged")
+            piece = piece[len(HEADER) :]
             if not piece:
                 raise RuntimeError("empty assistant target")
+            piece = think.strip() + "\n</think>\n" + piece
             prompt_ids = tokenizer(prompt, add_special_tokens=False).input_ids
             piece_ids = tokenizer(piece, add_special_tokens=False).input_ids
             if len(prompt_ids) + len(piece_ids) > LIMIT:
@@ -106,6 +115,31 @@ class Collator:
         }
 
 
+def latest_checkpoint(directory):
+    if not directory.exists():
+        return None
+    found = []
+    for path in directory.glob("checkpoint-*"):
+        step = path.name.removeprefix("checkpoint-")
+        complete = (path / "trainer_state.json").exists() and (path / "adapter_model.safetensors").exists()
+        same_objective = (path / "objective.txt").read_text(encoding="utf-8").strip() == OBJECTIVE if (
+            path / "objective.txt"
+        ).exists() else False
+        if path.is_dir() and step.isdigit() and complete and same_objective:
+            found.append((int(step), path))
+    if not found:
+        return None
+    found.sort()
+    return str(found[-1][1])
+
+
+class Stamp(TrainerCallback):
+    def on_save(self, args, state, control, **kwargs):
+        path = Path(args.output_dir) / f"checkpoint-{state.global_step}" / "objective.txt"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(OBJECTIVE + "\n", encoding="utf-8")
+
+
 def main():
     tools, rows = load_rows()
     tokenizer = AutoTokenizer.from_pretrained(BASE, revision=BASE_REVISION, trust_remote_code=False)
@@ -122,6 +156,9 @@ def main():
         [token for token in sample["labels"] if token != -100], skip_special_tokens=False
     )
     preview.write_text(text + "\n\n----- TARGET -----\n\n" + target, encoding="utf-8")
+    if os.environ.get("UNDINE_PREVIEW_ONLY") == "1":
+        print("preview only", flush=True)
+        return
 
     quant = BitsAndBytesConfig(
         load_in_4bit=True,
@@ -153,7 +190,7 @@ def main():
     )
     model.print_trainable_parameters()
     args = TrainingArguments(
-        output_dir=str(ADAPTER.parent / "undine-lora-checkpoints"),
+        output_dir=str(CHECKPOINTS),
         per_device_train_batch_size=1,
         gradient_accumulation_steps=4,
         num_train_epochs=3,
@@ -162,7 +199,9 @@ def main():
         warmup_steps=0.05,
         bf16=True,
         logging_steps=1,
-        save_strategy="no",
+        save_strategy="steps",
+        save_steps=10,
+        save_total_limit=4,
         optim="paged_adamw_8bit",
         gradient_checkpointing=False,
         report_to="none",
@@ -171,8 +210,19 @@ def main():
         dataloader_pin_memory=False,
         seed=7,
     )
-    trainer = Trainer(model=model, args=args, train_dataset=pairs, data_collator=Collator(tokenizer.pad_token_id))
-    result = trainer.train()
+    trainer = Trainer(
+        model=model,
+        args=args,
+        train_dataset=pairs,
+        data_collator=Collator(tokenizer.pad_token_id),
+        callbacks=[Stamp()],
+    )
+    resume = latest_checkpoint(CHECKPOINTS)
+    if resume is None:
+        print("resume none", flush=True)
+    else:
+        print(f"resume {resume}", flush=True)
+    result = trainer.train(resume_from_checkpoint=resume)
     print(f"train_loss {result.training_loss}", flush=True)
     ADAPTER.mkdir(parents=True, exist_ok=True)
     model.save_pretrained(ADAPTER)

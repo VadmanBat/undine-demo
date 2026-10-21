@@ -205,7 +205,8 @@ void LlamaSession::spawn(int gpu_layers) {
         QStringLiteral("-t"),         QStringLiteral("4"),
         QStringLiteral("-ngl"),       QString::number(gpu_layers),
         QStringLiteral("--jinja"),    QStringLiteral("--reasoning"),
-        QStringLiteral("off"),        QStringLiteral("--offline"),
+        QStringLiteral("on"),         QStringLiteral("--reasoning-format"),
+        QStringLiteral("deepseek"),   QStringLiteral("--offline"),
         QStringLiteral("--no-webui"), QStringLiteral("-np"),
         QStringLiteral("1"),
     };

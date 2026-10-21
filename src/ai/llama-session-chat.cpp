@@ -71,7 +71,7 @@ void LlamaSession::complete(const QJsonArray& messages, const QJsonArray& tools)
     }
     body.insert(QStringLiteral("stream"), false);
     body.insert(QStringLiteral("temperature"), 0.1);
-    body.insert(QStringLiteral("max_tokens"), 900);
+    body.insert(QStringLiteral("max_tokens"), 1600);
     QNetworkRequest request{QUrl(base_url_ + QStringLiteral("/v1/chat/completions"))};
     request.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json"));
     request.setTransferTimeout(120000);
