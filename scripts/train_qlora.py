@@ -3,13 +3,27 @@
 # llama-server is started with --reasoning on, so the prompt ends in an open think
 # block. Labels cover that think text and the following tool call or answer.
 # Checkpoints that do not carry this objective are not resumed.
+#
+# The finished adapter in models/undine-lora is the previous model. This run
+# continues from those weights and writes models/undine-lora-points only.
+
+import os
+
+os.environ.setdefault(
+    "PYTORCH_CUDA_ALLOC_CONF",
+    "expandable_segments:True,garbage_collection_threshold:0.8",
+)
+os.environ.setdefault(
+    "PYTORCH_ALLOC_CONF",
+    "expandable_segments:True,garbage_collection_threshold:0.8",
+)
 
 import json
-import os
 from pathlib import Path
 
 import torch
-from peft import LoraConfig, get_peft_model
+from peft import LoraConfig, get_peft_model, set_peft_model_state_dict
+from safetensors.torch import load_file
 from transformers import (
     AutoModelForCausalLM,
     AutoTokenizer,
@@ -25,10 +39,11 @@ TOOLS = ROOT / "data" / "agent-tools.json"
 TEMPLATE = ROOT / "data" / "deepseek-r1-chat.jinja"
 BASE = "unsloth/DeepSeek-R1-Distill-Qwen-7B-bnb-4bit"
 BASE_REVISION = "5c46879548e720d7b7d640251a09926b92627fcd"
-ADAPTER = ROOT / "models" / "undine-lora"
-CHECKPOINTS = ADAPTER.parent / "undine-lora-think-checkpoints"
+PREVIOUS = ROOT / "models" / "undine-lora"
+ADAPTER = ROOT / "models" / "undine-lora-points"
+CHECKPOINTS = ADAPTER.parent / "undine-lora-points-checkpoints"
 LIMIT = 4096
-OBJECTIVE = "think-chains-v1"
+OBJECTIVE = "points-processes-v1"
 HEADER = "<｜Assistant｜>"
 
 
@@ -148,6 +163,11 @@ def main():
         tokenizer.pad_token = tokenizer.eos_token
     pairs, longest = build_pairs(tokenizer, tools, rows)
     print(f"traces {len(rows)} pairs {len(pairs)} longest {longest}", flush=True)
+    print(
+        "speed tf32 sdpa empty_cache_steps 20 alloc "
+        + os.environ.get("PYTORCH_CUDA_ALLOC_CONF", ""),
+        flush=True,
+    )
     preview = ADAPTER.parent / "train-preview.txt"
     preview.parent.mkdir(parents=True, exist_ok=True)
     sample = pairs[0]
@@ -172,6 +192,7 @@ def main():
         quantization_config=quant,
         device_map={"": 0},
         dtype=torch.bfloat16,
+        attn_implementation="sdpa",
         trust_remote_code=False,
     )
     model.config.use_cache = False
@@ -188,26 +209,46 @@ def main():
             target_modules=["q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj"],
         ),
     )
+    if ADAPTER.resolve() == PREVIOUS.resolve():
+        raise RuntimeError("refusing to overwrite models/undine-lora")
+    previous_weights = PREVIOUS / "adapter_model.safetensors"
+    if not previous_weights.exists():
+        raise RuntimeError(f"previous adapter missing: {previous_weights}")
+    loaded = set_peft_model_state_dict(model, load_file(str(previous_weights)))
+    # strict=False also lists frozen base weights, which are not in the adapter file.
+    missing = [key for key in loaded.missing_keys if "lora_" in key]
+    unexpected = list(loaded.unexpected_keys)
+    print(
+        f"continued from {PREVIOUS} missing_lora {len(missing)} unexpected {len(unexpected)}",
+        flush=True,
+    )
+    if missing or unexpected:
+        print("missing_lora " + ", ".join(missing[:6]), flush=True)
+        print("unexpected " + ", ".join(unexpected[:6]), flush=True)
+        raise RuntimeError("previous adapter did not match this LoRA")
     model.print_trainable_parameters()
     args = TrainingArguments(
         output_dir=str(CHECKPOINTS),
         per_device_train_batch_size=1,
         gradient_accumulation_steps=4,
         num_train_epochs=3,
-        learning_rate=1e-4,
+        learning_rate=5e-5,
         lr_scheduler_type="cosine",
         warmup_steps=0.05,
         bf16=True,
-        logging_steps=1,
+        tf32=True,
+        logging_steps=5,
+        logging_first_step=True,
         save_strategy="steps",
-        save_steps=10,
-        save_total_limit=4,
+        save_steps=25,
+        save_total_limit=16,
+        torch_empty_cache_steps=20,
         optim="paged_adamw_8bit",
         gradient_checkpointing=False,
         report_to="none",
         remove_unused_columns=False,
         max_grad_norm=1.0,
-        dataloader_pin_memory=False,
+        dataloader_pin_memory=True,
         seed=7,
     )
     trainer = Trainer(

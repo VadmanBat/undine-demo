@@ -11,6 +11,7 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_AUTOMOC ON)
+set(CMAKE_AUTORCC ON)
 
 # Qt6 из MSYS2 UCRT64. Другой MinGW с этими библиотеками не слинкуется.
 if (NOT CMAKE_CXX_COMPILER MATCHES "[Uu][Cc][Rr][Tt]64")
@@ -36,63 +37,9 @@ if (NOT TARGET undine::undine)
     add_subdirectory("${UNDINE_ROOT}" "${CMAKE_CURRENT_BINARY_DIR}/undine_build")
 endif ()
 
-add_executable(${PROJECT_NAME}
-        src/main.cpp
-        src/app/query-mode.hpp
-        src/app/main-window.cpp
-        src/app/main-window.hpp
-        src/app/main-window-ui.cpp
-        src/app/main-window-table.cpp
-        src/app/main-window-regions.cpp
-        src/app/main-window-check.cpp
-        src/app/window-format.hpp
-        src/app/decimal-spin.hpp
-        src/app/guarantee.hpp
-        src/app/table-copy.hpp
-        src/ai/water-chapter.cpp
-        src/ai/water-chapter.hpp
-        src/ai/reference.cpp
-        src/ai/reference.hpp
-        src/ai/trace-export.cpp
-        src/ai/trace-export.hpp
-        src/ai/llama-session.cpp
-        src/ai/llama-session-chat.cpp
-        src/ai/llama-session.hpp
-        src/ai/agent-session.cpp
-        src/ai/agent-session.hpp
-        src/ai/math-paint.cpp
-        src/ai/math-paint.hpp
-        src/ai/chat-view.cpp
-        src/ai/chat-view.hpp
-        src/ai/ai-exam.cpp
-        src/ai/ai-exam.hpp
-        src/ai/explain-panel.cpp
-        src/ai/explain-panel.hpp
-        src/ai/explain-smoke.cpp
-        src/ai/water-tools.cpp
-        src/ai/water-tools.hpp
-        src/ai/formulas.cpp
-        src/ai/formulas.hpp
-        src/ai/formulas-props.cpp
-        src/ai/formulas-flow.cpp
-        src/ai/formulas-phase.cpp
-        src/ai/formulas-plant.cpp
-        src/vessel/vessel-view.cpp
-        src/vessel/vessel-view.hpp
-        src/vessel/vessel-field.hpp
-        src/vessel/wave-surface.hpp
-        src/vessel/wave-surface.cpp
-        src/vessel/vessel-waves.cpp
-        src/vessel/vessel-surface.cpp
-        src/vessel/vessel-particles.cpp
-        src/vessel/vessel-state.cpp
-        src/vessel/vessel-target.cpp
-        src/vessel/vessel-motion.cpp
-        src/vessel/vessel-advance.cpp
-        src/vessel/vessel-paint-body.cpp
-        src/vessel/vessel-paint-edge.cpp
-        src/vessel/vessel-paint-specks.cpp
-)
+include(cmake/sources.cmake)
+add_executable(${PROJECT_NAME} ${UNDINE_DEMO_SOURCES})
+
 target_include_directories(${PROJECT_NAME} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_link_libraries(${PROJECT_NAME} PRIVATE undine::undine Qt6::Widgets Qt6::Network)
 target_compile_features(${PROJECT_NAME} PRIVATE cxx_std_20)
@@ -102,6 +49,11 @@ target_compile_definitions(${PROJECT_NAME} PRIVATE
 # Windows ищет DLL сначала рядом с exe. CLion-профиль без тулчейна UCRT64
 # не кладёт C:/msys64/ucrt64/bin в PATH запуска, и загрузчик даёт 0xC0000135.
 if (WIN32)
+    set(UNDINE_WIN_ICON "${CMAKE_CURRENT_SOURCE_DIR}/data/icons/undine.rc")
+    target_sources(${PROJECT_NAME} PRIVATE "${UNDINE_WIN_ICON}")
+    set_source_files_properties("${UNDINE_WIN_ICON}" PROPERTIES
+            OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/data/icons/undine.ico"
+            COMPILE_FLAGS "--include-dir=${CMAKE_CURRENT_SOURCE_DIR}/data/icons")
     if (NOT _MSYS_UCRT_BIN)
         set(_MSYS_UCRT_BIN "C:/msys64/ucrt64/bin")
     endif ()
@@ -139,3 +91,4 @@ if (CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
             -fexec-charset=UTF-8
     )
 endif ()
+
