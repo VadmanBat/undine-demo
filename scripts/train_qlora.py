@@ -4,8 +4,8 @@
 # block. Labels cover that think text and the following tool call or answer.
 # Checkpoints that do not carry this objective are not resumed.
 #
-# The finished adapter in models/undine-lora is the previous model. This run
-# continues from those weights and writes models/undine-lora-points only.
+# models/undine-lora is the previous adapter and is not read or overwritten.
+# This run starts a new LoRA on the base model and writes models/undine-lora-points.
 
 import os
 
@@ -22,8 +22,7 @@ import json
 from pathlib import Path
 
 import torch
-from peft import LoraConfig, get_peft_model, set_peft_model_state_dict
-from safetensors.torch import load_file
+from peft import LoraConfig, get_peft_model
 from transformers import (
     AutoModelForCausalLM,
     AutoTokenizer,
@@ -211,28 +210,15 @@ def main():
     )
     if ADAPTER.resolve() == PREVIOUS.resolve():
         raise RuntimeError("refusing to overwrite models/undine-lora")
-    previous_weights = PREVIOUS / "adapter_model.safetensors"
-    if not previous_weights.exists():
-        raise RuntimeError(f"previous adapter missing: {previous_weights}")
-    loaded = set_peft_model_state_dict(model, load_file(str(previous_weights)))
-    # strict=False also lists frozen base weights, which are not in the adapter file.
-    missing = [key for key in loaded.missing_keys if "lora_" in key]
-    unexpected = list(loaded.unexpected_keys)
-    print(
-        f"continued from {PREVIOUS} missing_lora {len(missing)} unexpected {len(unexpected)}",
-        flush=True,
-    )
-    if missing or unexpected:
-        print("missing_lora " + ", ".join(missing[:6]), flush=True)
-        print("unexpected " + ", ".join(unexpected[:6]), flush=True)
-        raise RuntimeError("previous adapter did not match this LoRA")
+    print(f"fresh LoRA on {BASE} revision {BASE_REVISION}", flush=True)
+    print(f"old adapter left untouched at {PREVIOUS}", flush=True)
     model.print_trainable_parameters()
     args = TrainingArguments(
         output_dir=str(CHECKPOINTS),
         per_device_train_batch_size=1,
         gradient_accumulation_steps=4,
         num_train_epochs=3,
-        learning_rate=5e-5,
+        learning_rate=1e-4,
         lr_scheduler_type="cosine",
         warmup_steps=0.05,
         bf16=True,
