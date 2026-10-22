@@ -43,8 +43,12 @@ add_executable(${PROJECT_NAME}
         src/app/main-window.hpp
         src/app/main-window-ui.cpp
         src/app/main-window-table.cpp
+        src/app/main-window-regions.cpp
         src/app/main-window-check.cpp
         src/app/window-format.hpp
+        src/app/decimal-spin.hpp
+        src/app/guarantee.hpp
+        src/app/table-copy.hpp
         src/ai/water-chapter.cpp
         src/ai/water-chapter.hpp
         src/ai/reference.cpp

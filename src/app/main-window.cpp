@@ -3,15 +3,116 @@
 #include "app/main-window.hpp"
 
 #include "ai/explain-panel.hpp"
+#include "undine/constants.hpp"
 #include "undine/if97.hpp"
 #include "vessel/vessel-view.hpp"
 
+#include <algorithm>
+#include <cmath>
 #include <QComboBox>
 #include <QDoubleSpinBox>
+#include <QLabel>
 #include <QOverload>
 #include <QSignalBlocker>
 #include <QStackedWidget>
 #include <QTabBar>
+#include <QTableWidget>
+#include <QTimer>
+
+namespace {
+const QColor COLD(QStringLiteral("#3d9eea"));
+const QColor HOT(QStringLiteral("#e24b4b"));
+const QColor SATURATION(QStringLiteral("#5ec2b7"));
+const QColor SUPERCRITICAL(QStringLiteral("#d6c07a"));
+const QColor MUTED(QStringLiteral("#8ea0b5"));
+
+QString comma_number(double value, int decimals) {
+    QString text = QString::number(std::abs(value), 'f', decimals);
+    while (text.contains(QLatin1Char('.')) && (text.endsWith(QLatin1Char('0')) || text.endsWith(QLatin1Char('.')))) {
+        const bool stop = text.endsWith(QLatin1Char('.'));
+        text.chop(1);
+        if (stop) {
+            break;
+        }
+    }
+    return text.replace(QLatin1Char('.'), QLatin1Char(','));
+}
+
+QString pressure_amount(double pascal, int unit) {
+    const double shown = units::from_si(units::Quantity::Pressure, unit, pascal);
+    const double size  = std::abs(shown);
+    int decimals       = 2;
+    if (size < 10.0) {
+        decimals = 3;
+    }
+    if (size < 1.0) {
+        decimals = 4;
+    }
+    if (size >= 100.0) {
+        decimals = 1;
+    }
+    if (size >= 1000.0) {
+        decimals = 0;
+    }
+    return comma_number(shown, decimals) + QLatin1Char(' ') +
+           QString::fromUtf8(units::label(units::Quantity::Pressure, unit));
+}
+
+QString temperature_amount(double kelvin, int unit) {
+    const double shown = unit == 2 ? kelvin * 1.8 : kelvin;
+    const int decimals = std::abs(shown) >= 10.0 ? 1 : 2;
+    return comma_number(shown, decimals) + QLatin1Char(' ') +
+           QString::fromUtf8(units::label(units::Quantity::Temperature, unit));
+}
+
+struct MarginText {
+    QString text;
+    QColor color;
+};
+
+MarginText pressure_margin(double pressure, double temperature, int unit) {
+    const double saturation = undine::if97::saturationPressure(temperature);
+    if (!std::isfinite(saturation)) {
+        if (temperature > undine::CRITICAL_TEMPERATURE) {
+            return {QStringLiteral("выше T<sub>кр</sub>"), SUPERCRITICAL};
+        }
+        return {QStringLiteral("—"), MUTED};
+    }
+    const double delta = pressure - saturation;
+    if (std::abs(delta) <= std::max(1.0, 1.0e-4 * saturation)) {
+        return {QStringLiteral("насыщение"), SATURATION};
+    }
+    const QString amount = pressure_amount(std::abs(delta), unit);
+    if (delta > 0.0) {
+        return {QStringLiteral("выше P<sub>нас</sub> на ") + amount, COLD};
+    }
+    return {QStringLiteral("ниже P<sub>нас</sub> на ") + amount, HOT};
+}
+
+MarginText temperature_margin(double pressure, double temperature, int unit) {
+    const double saturation = undine::if97::saturationTemperature(pressure);
+    if (!std::isfinite(saturation)) {
+        if (pressure > undine::CRITICAL_PRESSURE) {
+            return {QStringLiteral("выше P<sub>кр</sub>"), SUPERCRITICAL};
+        }
+        return {QStringLiteral("—"), MUTED};
+    }
+    const double delta = temperature - saturation;
+    if (std::abs(delta) <= 0.05) {
+        return {QStringLiteral("насыщение"), SATURATION};
+    }
+    if (delta < 0.0) {
+        return {QStringLiteral("недогрев ") + temperature_amount(-delta, unit), COLD};
+    }
+    return {QStringLiteral("перегрев ") + temperature_amount(delta, unit), HOT};
+}
+
+void paint_margin(QLabel* label, const MarginText& margin) {
+    label->setText(margin.text);
+    label->setStyleSheet(
+        QStringLiteral("color: %1; background: transparent; font-size: 12px;").arg(margin.color.name()));
+}
+}
 
 void MainWindow::tune_spin(QDoubleSpinBox* spin, units::Quantity quantity, int unit, double si) {
     double si_min = 0;
@@ -72,13 +173,39 @@ void MainWindow::recompute() {
     present();
 }
 
+void MainWindow::show_margins() {
+    double pressure    = pressure_pa_;
+    double temperature = temperature_k_;
+    if (saturation_view_) {
+        pressure    = saturation_.pressure;
+        temperature = saturation_.temperature;
+    }
+    else if (state_.phase != undine::Phase::OutOfRange && std::isfinite(state_.pressure) &&
+             std::isfinite(state_.temperature)) {
+        pressure    = state_.pressure;
+        temperature = state_.temperature;
+    }
+    paint_margin(pressure_margin_, pressure_margin(pressure, temperature, pressure_unit_));
+    paint_margin(temperature_margin_, temperature_margin(pressure, temperature, temperature_unit_));
+}
+
 void MainWindow::apply_mode() {
-    mode_                = static_cast<QueryMode>(tabs_->currentIndex());
-    const bool assistant = mode_ == QueryMode::Assistant;
-    stack_->setCurrentIndex(assistant ? 1 : 0);
-    if (assistant) {
+    const int index = tabs_->currentIndex();
+    if (index == regions_tab_) {
+        stack_->setCurrentWidget(regions_page_);
+        QTimer::singleShot(0, regions_, [this] { regions_->resizeRowsToContents(); });
         return;
     }
+    if (explain_ != nullptr && index == static_cast<int>(QueryMode::Assistant)) {
+        mode_ = QueryMode::Assistant;
+        stack_->setCurrentWidget(explain_);
+        return;
+    }
+    if (index < 0 || index > static_cast<int>(QueryMode::SaturationTemperature)) {
+        return;
+    }
+    mode_ = static_cast<QueryMode>(index);
+    stack_->setCurrentWidget(work_);
     const bool show_pressure = mode_ == QueryMode::PressureTemperature || mode_ == QueryMode::PressureEnthalpy ||
                                mode_ == QueryMode::PressureEntropy || mode_ == QueryMode::PressureQuality ||
                                mode_ == QueryMode::SaturationPressure;
@@ -132,6 +259,7 @@ void MainWindow::bind() {
         }
         pressure_unit_ = index;
         tune_spin(pressure_, units::Quantity::Pressure, index, pressure_pa_);
+        show_margins();
     });
     connect(temperature_units_, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int index) {
         if (index < 0) {
@@ -139,6 +267,7 @@ void MainWindow::bind() {
         }
         temperature_unit_ = index;
         tune_spin(temperature_, units::Quantity::Temperature, index, temperature_k_);
+        show_margins();
     });
     connect(enthalpy_units_, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int index) {
         if (index < 0) {

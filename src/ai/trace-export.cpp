@@ -90,8 +90,7 @@ QString think_answer(bool expect_error, bool card_only, bool card_then_number) {
             "Чисел расчёта в карточке нет, свои не добавляю.");
     }
     if (card_then_number) {
-        return QStringLiteral(
-            "Сначала смысл карточки, затем только поля функции. Новую величину не вычисляю.");
+        return QStringLiteral("Сначала смысл карточки, затем только поля функции. Новую величину не вычисляю.");
     }
     return QStringLiteral("Числа только из ответа функции. Единицы из имени поля. Новую величину не вычисляю.");
 }
@@ -167,8 +166,8 @@ bool append_trace(QJsonArray& rows, explain::Profile profile, const QString& que
         if (step.name == QLatin1String("lookup")) {
             saw_lookup = true;
         }
-        last                 = parsed(result);
-        const bool failed    = last.contains(QStringLiteral("error"));
+        last              = parsed(result);
+        const bool failed = last.contains(QStringLiteral("error"));
         if (failed != expect_error && index == steps.size()) {
             std::cerr << "trace failed: " << question.toStdString() << " -> " << result.toStdString() << "\n";
             return false;
@@ -378,10 +377,10 @@ int export_agent_traces(const QString& path) {
                                      "На выходе энтропия та же, давление ниже. ")
                           .arg(inlet_h, inlet_s)));
 
-    QJsonObject superheat_b = num({{"p_MPa", 6.0}, {"T_C", 400.0}});
+    QJsonObject superheat_b   = num({{"p_MPa", 6.0}, {"T_C", 400.0}});
     const QJsonObject inlet_b = parsed(explain::run_tool(QStringLiteral("props_pt"), superheat_b));
-    bool entropy_b_ok          = false;
-    const double entropy_b     = inlet_b.value(QStringLiteral("s_kJ_kgK")).toString().toDouble(&entropy_b_ok);
+    bool entropy_b_ok         = false;
+    const double entropy_b    = inlet_b.value(QStringLiteral("s_kJ_kgK")).toString().toDouble(&entropy_b_ok);
     if (!entropy_b_ok) {
         std::cerr << "second superheat entropy missing\n";
         return 1;
@@ -490,8 +489,7 @@ int export_agent_traces(const QString& path) {
     const Lesson effects[] = {
         {"Как давление влияет на температуру кипения, плотность и теплоту парообразования?",
          "давление влияет на плотность"},
-        {"Как давление влияет на энтальпию перегретого пара при той же температуре?",
-         "давление влияет на энтальпию"},
+        {"Как давление влияет на энтальпию перегретого пара при той же температуре?", "давление влияет на энтальпию"},
         {"Как температура при том же давлении влияет на плотность и энтальпию через кипение?",
          "температура влияет на энтальпию"},
         {"Почему удельный объём влажного пара линеен по сухости, а плотность нет?", "сухость влияет на плотность"},
@@ -501,8 +499,9 @@ int export_agent_traces(const QString& path) {
         query.insert(QStringLiteral("query"), QString::fromUtf8(lesson.query));
         const QJsonObject card = parsed(explain::run_tool(QStringLiteral("lookup"), query));
         const QJsonArray found = card.value(QStringLiteral("cards")).toArray();
-        const QString card_id  = found.isEmpty() ? QString() : found.at(0).toObject().value(QStringLiteral("id")).toString();
-        const bool effect_hit  = card_id.startsWith(QStringLiteral("effect-"));
+        const QString card_id =
+            found.isEmpty() ? QString() : found.at(0).toObject().value(QStringLiteral("id")).toString();
+        const bool effect_hit = card_id.startsWith(QStringLiteral("effect-"));
         if (!effect_hit) {
             std::cerr << "effect card missed: " << lesson.query << " -> " << card_id.toStdString() << "\n";
             ++failed;
@@ -530,7 +529,8 @@ int export_agent_traces(const QString& path) {
         query.insert(QStringLiteral("query"), QString::fromUtf8(item.query));
         const QJsonObject card = parsed(explain::run_tool(QStringLiteral("lookup"), query));
         const QJsonArray found = card.value(QStringLiteral("cards")).toArray();
-        const QString card_id  = found.isEmpty() ? QString() : found.at(0).toObject().value(QStringLiteral("id")).toString();
+        const QString card_id =
+            found.isEmpty() ? QString() : found.at(0).toObject().value(QStringLiteral("id")).toString();
         if (card_id != QLatin1String(item.want_id)) {
             std::cerr << "refusal card missed: " << item.query << " -> " << card_id.toStdString() << "\n";
             ++failed;
@@ -615,10 +615,11 @@ int export_agent_traces(const QString& path) {
 
     QJsonObject jou = num({{"p_MPa", 10.0}, {"T_C", 280.0}, {"dv_m_s", 1.5}});
     jou.insert(QStringLiteral("id"), QStringLiteral("joukowsky"));
-    keep(append_trace(rows, explain::Profile::Solver,
-                      QStringLiteral("Гидравлический удар Жуковского: вода 10 МПа, 280 °C, изменение скорости 1,5 м/с."),
-                      {{QStringLiteral("formula"), jou}}, one_dp, 1, false,
-                      QStringLiteral("Удар Жуковского берёт плотность и скорость звука из состояния. ")));
+    keep(
+        append_trace(rows, explain::Profile::Solver,
+                     QStringLiteral("Гидравлический удар Жуковского: вода 10 МПа, 280 °C, изменение скорости 1,5 м/с."),
+                     {{QStringLiteral("formula"), jou}}, one_dp, 1, false,
+                     QStringLiteral("Удар Жуковского берёт плотность и скорость звука из состояния. ")));
 
     QJsonObject rey = num({{"p_MPa", 10.0}, {"T_C", 280.0}, {"d_m", 0.012}, {"G", 2000.0}});
     rey.insert(QStringLiteral("id"), QStringLiteral("reynolds"));
@@ -645,10 +646,11 @@ int export_agent_traces(const QString& path) {
     QJsonObject bundle = num({{"d_rod_m", 0.0091}, {"pitch_m", 0.0128}});
     bundle.insert(QStringLiteral("id"), QStringLiteral("bundle_dh"));
     bundle.insert(QStringLiteral("lattice"), QStringLiteral("tri"));
-    keep(append_trace(rows, explain::Profile::Solver,
-                      QStringLiteral("Гидравлический диаметр треугольной ячейки пучка: стержень 0,0091 м, шаг 0,0128 м."),
-                      {{QStringLiteral("formula"), bundle}}, one_dh, 1, false,
-                      QStringLiteral("Гидравлический диаметр ячейки посчитан по площади и смоченному периметру. ")));
+    keep(append_trace(
+        rows, explain::Profile::Solver,
+        QStringLiteral("Гидравлический диаметр треугольной ячейки пучка: стержень 0,0091 м, шаг 0,0128 м."),
+        {{QStringLiteral("formula"), bundle}}, one_dh, 1, false,
+        QStringLiteral("Гидравлический диаметр ячейки посчитан по площади и смоченному периметру. ")));
 
     QJsonObject lmtd = num({{"dT1_K", 30.0}, {"dT2_K", 12.0}});
     lmtd.insert(QStringLiteral("id"), QStringLiteral("lmtd"));

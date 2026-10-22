@@ -6,6 +6,9 @@
 #include <iostream>
 #include <QApplication>
 #include <QCoreApplication>
+#include <QLibraryInfo>
+#include <QLocale>
+#include <QTranslator>
 #include <string>
 
 int main(int argc, char* argv[]) {
@@ -26,6 +29,14 @@ int main(int argc, char* argv[]) {
         qputenv("QT_QPA_PLATFORM", QByteArray("offscreen"));
     }
     QApplication application(argc, argv);
+    QLocale russian(QLocale::Russian, QLocale::Russia);
+    russian.setNumberOptions(QLocale::RejectGroupSeparator);
+    QLocale::setDefault(russian);
+    QTranslator qt_translator;
+    if (qt_translator.load(russian, QStringLiteral("qtbase"), QStringLiteral("_"),
+                           QLibraryInfo::path(QLibraryInfo::TranslationsPath))) {
+        QApplication::installTranslator(&qt_translator);
+    }
     QApplication::setStyle("Fusion");
     MainWindow window;
     if (self_check) {
@@ -35,5 +46,5 @@ int main(int argc, char* argv[]) {
     }
     window.show();
     window.startExplain();
-    return application.exec();
+    return QApplication::exec();
 }

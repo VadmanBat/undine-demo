@@ -2,10 +2,11 @@
 
 #include "ai/explain-panel.hpp"
 #include "ai/llama-session.hpp"
+#include "app/decimal-spin.hpp"
 #include "app/main-window.hpp"
+#include "app/table-copy.hpp"
 #include "vessel/vessel-view.hpp"
 
-#include <QAbstractItemView>
 #include <QComboBox>
 #include <QDoubleSpinBox>
 #include <QFrame>
@@ -66,6 +67,14 @@ QTabBar::tab {
 }
 QTabBar::tab:selected { background: #243447; color: #e7eef6; }
 QTabBar::tab:hover { color: #e7eef6; }
+QTabBar::tab:disabled {
+    background: transparent;
+    border: none;
+    margin: 0;
+    padding: 0;
+    min-width: 0;
+}
+QTabBar::tab:last { margin-right: 0; }
 QTableWidget {
     background: #1c2633;
     alternate-background-color: #18212c;
@@ -73,6 +82,13 @@ QTableWidget {
     gridline-color: #2c3a4d;
     font-family: Consolas;
     border: none;
+    selection-background-color: #2e4258;
+    selection-color: #e7eef6;
+}
+QTableWidget::item:selected,
+QTableWidget::item:selected:active {
+    background: #2e4258;
+    color: #e7eef6;
 }
 QHeaderView::section {
     background: #0f141b;
@@ -148,8 +164,7 @@ QPushButton#modeBtn:checked:hover { background: #ffffff; color: #12181f; }
 )";
 
 QDoubleSpinBox* make_spin(QWidget* parent) {
-    auto* spin = new QDoubleSpinBox(parent);
-    spin->setGroupSeparatorShown(false);
+    auto* spin = new window::DecimalSpin(parent);
     spin->setKeyboardTracking(true);
     return spin;
 }
@@ -161,6 +176,24 @@ QComboBox* make_units(QWidget* parent, units::Quantity quantity) {
     for (int index = 0; index < n; ++index) {
         box->addItem(QString::fromUtf8(units::label(quantity, index)));
     }
+    return box;
+}
+
+QLabel* make_margin(QWidget* parent) {
+    auto* label = new QLabel(parent);
+    label->setTextFormat(Qt::RichText);
+    label->setWordWrap(true);
+    label->setContentsMargins(36, 0, 0, 0);
+    return label;
+}
+
+QWidget* stack_margin(QWidget* parent, QWidget* row, QLabel* margin) {
+    auto* box    = new QWidget(parent);
+    auto* layout = new QVBoxLayout(box);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(2);
+    layout->addWidget(row);
+    layout->addWidget(margin);
     return box;
 }
 
@@ -180,6 +213,40 @@ QWidget* make_row(QWidget* parent, const QString& symbol, const QString& tip, QD
     return row;
 }
 
+class EdgeTabBar : public QTabBar {
+public:
+    using QTabBar::QTabBar;
+
+    void setSpacer(int index) { spacer_ = index; }
+
+protected:
+    QSize tabSizeHint(int index) const override {
+        const QSize base = QTabBar::tabSizeHint(index);
+        if (index != spacer_ || width() <= 0) {
+            return base;
+        }
+        int used = 0;
+        for (int tab = 0; tab < count(); ++tab) {
+            if (tab == spacer_) {
+                continue;
+            }
+            used += QTabBar::tabSizeHint(tab).width();
+        }
+        const int gap = width() - used;
+        return QSize(gap > 0 ? gap : 0, base.height());
+    }
+
+    QSize minimumTabSizeHint(int index) const override {
+        if (index == spacer_) {
+            return QSize(0, QTabBar::minimumTabSizeHint(index).height());
+        }
+        return QTabBar::minimumTabSizeHint(index);
+    }
+
+private:
+    int spacer_ = -1;
+};
+
 void add_mode(QTabBar* tabs, const QString& label, const QString& tip) {
     const int index = tabs->addTab(label);
     tabs->setTabToolTip(index, tip);
@@ -196,7 +263,8 @@ void MainWindow::build_ui() {
     root->setContentsMargins(16, 12, 16, 16);
     root->setSpacing(12);
 
-    tabs_ = new QTabBar(central);
+    auto* tabs = new EdgeTabBar(central);
+    tabs_      = tabs;
     tabs_->setDocumentMode(true);
     tabs_->setExpanding(false);
     tabs_->setDrawBase(false);
@@ -213,6 +281,11 @@ void MainWindow::build_ui() {
     if (assistant) {
         add_mode(tabs_, QStringLiteral("ИИ"), QStringLiteral("Вода и водяной пар"));
     }
+    const int spacer = tabs_->addTab(QString());
+    tabs_->setTabEnabled(spacer, false);
+    tabs->setSpacer(spacer);
+    regions_tab_ = tabs_->addTab(QStringLiteral("Области"));
+    tabs_->setTabToolTip(regions_tab_, QStringLiteral("Области IAPWS-IF97"));
     root->addWidget(tabs_);
 
     stack_ = new QStackedWidget(central);
@@ -246,9 +319,14 @@ void MainWindow::build_ui() {
     tune_spin(entropy_, units::Quantity::Entropy, entropy_unit_, entropy_j_);
     tune_spin(quality_, units::Quantity::Quality, quality_unit_, vapor_fraction_);
 
-    pressure_row_ = make_row(inputs, QStringLiteral("P"), QStringLiteral("Давление"), pressure_, pressure_units_);
-    temperature_row_ =
-        make_row(inputs, QStringLiteral("T"), QStringLiteral("Температура"), temperature_, temperature_units_);
+    pressure_margin_    = make_margin(inputs);
+    temperature_margin_ = make_margin(inputs);
+    pressure_row_       = stack_margin(
+        inputs, make_row(inputs, QStringLiteral("P"), QStringLiteral("Давление"), pressure_, pressure_units_),
+        pressure_margin_);
+    temperature_row_ = stack_margin(
+        inputs, make_row(inputs, QStringLiteral("T"), QStringLiteral("Температура"), temperature_, temperature_units_),
+        temperature_margin_);
     enthalpy_row_ =
         make_row(inputs, QStringLiteral("h"), QStringLiteral("Удельная энтальпия"), enthalpy_, enthalpy_units_);
     entropy_row_ = make_row(inputs, QStringLiteral("s"), QStringLiteral("Удельная энтропия"), entropy_, entropy_units_);
@@ -269,8 +347,7 @@ void MainWindow::build_ui() {
     auto* output_layout = new QVBoxLayout(output);
     output_layout->setContentsMargins(8, 8, 8, 8);
     results_ = new QTableWidget(output);
-    results_->setEditTriggers(QAbstractItemView::NoEditTriggers);
-    results_->setSelectionMode(QAbstractItemView::NoSelection);
+    window::arm_table(results_);
     results_->setFocusPolicy(Qt::ClickFocus);
     results_->setAlternatingRowColors(true);
     results_->verticalHeader()->setVisible(false);
@@ -280,6 +357,8 @@ void MainWindow::build_ui() {
     columns->addWidget(output, 1);
 
     stack_->addWidget(work_);
+    regions_page_ = build_regions();
+    stack_->addWidget(regions_page_);
     if (assistant) {
         explain_ = new ExplainPanel(stack_);
         stack_->addWidget(explain_);

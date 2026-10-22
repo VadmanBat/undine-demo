@@ -1,5 +1,6 @@
 // Created by Vadim on 07.10.2026.
 
+#include "app/guarantee.hpp"
 #include "app/main-window.hpp"
 #include "app/window-format.hpp"
 
@@ -71,22 +72,19 @@ double field_of(const undine::State& state, int row) {
     }
 }
 
-QString format_field(int row, int unit, double si) {
-    const units::Quantity quantity = LINES[row].quantity;
-    if (!std::isfinite(si)) {
-        return QStringLiteral("—");
-    }
-    if (quantity == units::Quantity::Plain) {
-        return window::number_text(si);
-    }
-    return window::number_text(units::from_si(quantity, unit, si));
+window::Shown format_field(int row, int unit, double si, const undine::State& state) {
+    return window::format_shown(LINES[row].quantity, unit, si, state);
 }
 
-void put_text(QTableWidget* table, int row, int column, const QString& text, const QColor& color = {}) {
+void put_text(QTableWidget* table, int row, int column, const QString& text, const QColor& color = {},
+              const QString& tip = {}) {
     auto* item = window::text_item(text);
     item->setTextAlignment(Qt::AlignRight | Qt::AlignVCenter);
     if (color.isValid()) {
         item->setForeground(color);
+    }
+    if (!tip.isEmpty()) {
+        item->setToolTip(tip);
     }
     table->setItem(row, column, item);
 }
@@ -98,6 +96,8 @@ void MainWindow::present() {
         rebuild_table();
     }
     refill();
+    mark_regions();
+    show_margins();
 }
 
 void MainWindow::rebuild_table() {
@@ -140,12 +140,19 @@ void MainWindow::rebuild_table() {
         }
         const int saved = shown_unit_[static_cast<std::size_t>(row)];
         box->setCurrentIndex(saved >= 0 && saved < n ? saved : 0);
+        auto* unit_item = window::text_item(box->currentText());
+        unit_item->setTextAlignment(Qt::AlignLeft | Qt::AlignVCenter);
+        results_->setItem(row, unit_column, unit_item);
         results_->setCellWidget(row, unit_column, box);
-        connect(box, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this, row](int index) {
+        connect(box, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this, row, box](int index) {
             if (index < 0) {
                 return;
             }
             shown_unit_[static_cast<std::size_t>(row)] = index;
+            const int unit_column                      = results_->columnCount() - 1;
+            if (QTableWidgetItem* item = results_->item(row, unit_column)) {
+                item->setText(box->currentText());
+            }
             refill();
         });
     }
@@ -170,9 +177,11 @@ void MainWindow::refill() {
             }
             continue;
         }
-        put_text(results_, row, 1, format_field(row, unit, field_of(primary, row)));
+        const window::Shown primary_text = format_field(row, unit, field_of(primary, row), primary);
+        put_text(results_, row, 1, primary_text.text, {}, primary_text.tip);
         if (saturation_view_) {
-            put_text(results_, row, 2, format_field(row, unit, field_of(secondary, row)));
+            const window::Shown secondary_text = format_field(row, unit, field_of(secondary, row), secondary);
+            put_text(results_, row, 2, secondary_text.text, {}, secondary_text.tip);
         }
     }
 }

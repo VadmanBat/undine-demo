@@ -3,19 +3,11 @@
 
 #include "undine/phase.hpp"
 
-#include <cmath>
 #include <QColor>
 #include <QString>
 #include <QTableWidgetItem>
 
 namespace window {
-inline QString number_text(double value) {
-    if (!std::isfinite(value)) {
-        return QStringLiteral("—");
-    }
-    return QString::number(value, 'g', 7);
-}
-
 inline QString phase_name(undine::Phase phase) {
     switch (phase) {
         case undine::Phase::Liquid:
@@ -50,7 +42,7 @@ inline QColor phase_color(undine::Phase phase) {
 
 inline QTableWidgetItem* text_item(const QString& text) {
     auto* item = new QTableWidgetItem(text);
-    item->setFlags(Qt::ItemIsEnabled);
+    item->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable);
     return item;
 }
 

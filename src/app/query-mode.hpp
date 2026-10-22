@@ -3,7 +3,9 @@
 
 #include <cstdint>
 
-// Tab order of the calculator. Assistant is the last tab and is not a property pair.
+// Property tabs are 0…7 in this order. The regions chart is the rightmost tab and is not a value here.
+// Assistant stays 8 so existing casts of the property indexes still match; its tab is the last calculation tab when
+// models are present.
 enum class QueryMode : std::uint8_t {
     PressureTemperature   = 0,
     PressureEnthalpy      = 1,

@@ -11,6 +11,7 @@
 class ExplainPanel;
 class QComboBox;
 class QDoubleSpinBox;
+class QLabel;
 class QTabBar;
 class QTableWidget;
 class QStackedWidget;
@@ -43,6 +44,8 @@ class MainWindow : public QMainWindow {
     QWidget* work_                = nullptr;
     QWidget* pressure_row_        = nullptr;
     QWidget* temperature_row_     = nullptr;
+    QLabel* pressure_margin_      = nullptr;
+    QLabel* temperature_margin_   = nullptr;
     QWidget* enthalpy_row_        = nullptr;
     QWidget* entropy_row_         = nullptr;
     QWidget* quality_row_         = nullptr;
@@ -58,15 +61,21 @@ class MainWindow : public QMainWindow {
     QComboBox* quality_units_     = nullptr;
     VesselView* vessel_           = nullptr;
     QTableWidget* results_        = nullptr;
+    QWidget* regions_page_        = nullptr;
+    QTableWidget* regions_        = nullptr;
+    int regions_tab_              = -1;
     ExplainPanel* explain_        = nullptr;
 
     void build_ui();
+    QWidget* build_regions();
     void bind();
     void apply_mode();
     void recompute();
     void present();
     void rebuild_table();
     void refill();
+    void mark_regions();
+    void show_margins();
     void tune_spin(QDoubleSpinBox* spin, units::Quantity quantity, int unit, double si);
 
 public:

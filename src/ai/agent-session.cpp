@@ -82,7 +82,7 @@ bool asks_expansion(const QString& question) {
 
 bool asks_theory(const QString& question) {
     const QString lower = question.toLower();
-    const char* words[] = {"что такое", "объясни",  "зависим",      "отличи", "смысл", "почему",
+    const char* words[] = {"что такое", "объясни",  "зависим",      "отличи", "смысл",  "почему",
                            "зачем",     "физическ", "что происход", "чем ",   "назови", "влия"};
     for (const char* word : words) {
         if (contains_word(lower, word)) {
