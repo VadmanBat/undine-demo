@@ -2,18 +2,26 @@
 
 #include "ai/reference/water-chapter.hpp"
 
+#include <QCoreApplication>
+#include <QDir>
 #include <QFile>
 
 namespace explain {
 namespace {
 QString load_prompt(const char* file_name) {
-    const QString path = QString::fromUtf8(UNDINE_DEMO_ROOT) + QStringLiteral("/data/") + QString::fromUtf8(file_name);
-    QFile file(path);
-    if (!file.open(QIODevice::ReadOnly)) {
-        return QString::fromUtf8(
-            "Числа свойств воды и пара только из функций. На вопросы вне этой темы отвечай своими знаниями.");
+    const QString relative = QStringLiteral("data/") + QString::fromUtf8(file_name);
+    const QStringList roots{
+        QCoreApplication::applicationDirPath(),
+        QString::fromUtf8(UNDINE_DEMO_ROOT),
+    };
+    for (const QString& root : roots) {
+        QFile file(QDir(root).filePath(relative));
+        if (file.open(QIODevice::ReadOnly)) {
+            return QString::fromUtf8(file.readAll()).trimmed();
+        }
     }
-    return QString::fromUtf8(file.readAll()).trimmed();
+    return QString::fromUtf8(
+        "Числа свойств воды и пара только из функций. На вопросы вне этой темы отвечай своими знаниями.");
 }
 }
 

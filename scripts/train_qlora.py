@@ -148,10 +148,28 @@ def latest_checkpoint(directory):
 
 
 class Stamp(TrainerCallback):
+    def __init__(self):
+        self.origin = 0
+
+    def on_train_begin(self, args, state, control, **kwargs):
+        # Resume loads save_steps from the checkpoint. Count ten steps from this
+        # process, not from an absolute multiple of that stored interval.
+        self.origin = int(state.global_step)
+        state.save_steps = 1_000_000_000
+        print(f"save every 10 optimizer steps from {self.origin}", flush=True)
+        return control
+
+    def on_step_end(self, args, state, control, **kwargs):
+        done = int(state.global_step) - self.origin
+        if done > 0 and done % 10 == 0:
+            control.should_save = True
+        return control
+
     def on_save(self, args, state, control, **kwargs):
         path = Path(args.output_dir) / f"checkpoint-{state.global_step}" / "objective.txt"
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(OBJECTIVE + "\n", encoding="utf-8")
+        return control
 
 
 def main():
@@ -226,7 +244,7 @@ def main():
         logging_steps=5,
         logging_first_step=True,
         save_strategy="steps",
-        save_steps=25,
+        save_steps=10,
         save_total_limit=16,
         torch_empty_cache_steps=20,
         optim="paged_adamw_8bit",

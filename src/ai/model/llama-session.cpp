@@ -25,36 +25,35 @@ constexpr int PROBE_PAUSE_MS = 400;
 QString model_file_name() {
     return QStringLiteral("DeepSeek-R1-Distill-Qwen-7B-Q4_K_M.gguf");
 }
+
+QStringList runtime_roots() {
+    return {
+        QCoreApplication::applicationDirPath(),
+        QString::fromUtf8(UNDINE_DEMO_ROOT),
+    };
+}
+
+QString existing_file(const QString& relative) {
+    const QStringList roots = runtime_roots();
+    for (const QString& root : roots) {
+        const QString candidate = QDir(root).filePath(relative);
+        if (QFileInfo::exists(candidate)) {
+            return QFileInfo(candidate).absoluteFilePath();
+        }
+    }
+    return {};
+}
 }
 
 LlamaRuntime locate_llama_runtime() {
-    const QStringList roots{
-        QString::fromUtf8(UNDINE_DEMO_ROOT),
-        QCoreApplication::applicationDirPath(),
-    };
     LlamaRuntime found;
-    for (const QString& root : roots) {
-        if (found.server.isEmpty()) {
-            const QString candidate = QDir(root).filePath(QStringLiteral("tools/llama/llama-server.exe"));
-            if (QFileInfo::exists(candidate)) {
-                found.server = QFileInfo(candidate).absoluteFilePath();
-            }
-        }
-        if (found.model.isEmpty()) {
-            const QString candidate = QDir(root).filePath(QStringLiteral("models/") + model_file_name());
-            if (QFileInfo::exists(candidate)) {
-                found.model = QFileInfo(candidate).absoluteFilePath();
-            }
-        }
-    }
+    found.server = existing_file(QStringLiteral("tools/llama/llama-server.exe"));
+    found.model  = existing_file(QStringLiteral("models/") + model_file_name());
     return found;
 }
 
 bool models_directory_present() {
-    const QStringList roots{
-        QString::fromUtf8(UNDINE_DEMO_ROOT),
-        QCoreApplication::applicationDirPath(),
-    };
+    const QStringList roots = runtime_roots();
     for (const QString& root : roots) {
         if (QFileInfo(QDir(root).filePath(QStringLiteral("models"))).isDir()) {
             return true;
@@ -210,13 +209,12 @@ void LlamaSession::spawn(int gpu_layers) {
         QStringLiteral("--no-webui"), QStringLiteral("-np"),
         QStringLiteral("1"),
     };
-    const QString root          = QString::fromUtf8(UNDINE_DEMO_ROOT);
-    const QString chat_template = QDir(root).filePath(QStringLiteral("data/deepseek-r1-chat.jinja"));
-    if (QFileInfo::exists(chat_template)) {
+    const QString chat_template = existing_file(QStringLiteral("data/deepseek-r1-chat.jinja"));
+    if (!chat_template.isEmpty()) {
         arguments << QStringLiteral("--chat-template-file") << chat_template;
     }
-    const QString lora = QDir(root).filePath(QStringLiteral("models/undine-lora.gguf"));
-    if (QFileInfo::exists(lora)) {
+    const QString lora = existing_file(QStringLiteral("models/undine-lora.gguf"));
+    if (!lora.isEmpty()) {
         arguments << QStringLiteral("--lora") << lora;
     }
     process_->setArguments(arguments);
