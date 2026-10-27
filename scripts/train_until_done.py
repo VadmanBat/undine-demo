@@ -1,7 +1,9 @@
-# Keep QLoRA running until the adapter is saved. Every 10 new optimizer steps
-# the trainer process is started again so the CUDA allocator is fresh. Both this
+# Keep QLoRA running until the adapter is saved. The trainer exits on its own
+# after INTERVAL new optimizer steps, once that checkpoint is complete, so the
+# CUDA allocator starts fresh. This supervisor starts the next process. A kill
+# is only the backup for a trainer that kept going after the save. Both this
 # supervisor and the trainer window are created outside the session that dies
-# after 10 hours. Restart only after a complete checkpoint covers those 10 steps.
+# after 10 hours. Restart only after a complete checkpoint covers those steps.
 
 import ctypes
 import json
@@ -21,9 +23,13 @@ TRAIN_LOG = ROOT / "models" / "undine-lora-points-train.log"
 SUPER_LOG = ROOT / "models" / "undine-lora-points-supervisor.log"
 ADAPTER = ROOT / "models" / "undine-lora-points" / "adapter_model.safetensors"
 OBJECTIVE = "points-processes-v1"
+# Keep equal to SEGMENT in train_qlora.py.
 INTERVAL = 10
 POLL_SECONDS = 20
 LOAD_GRACE_SECONDS = 20 * 60
+STALL_SECONDS = 12 * 60
+STALL_LIMIT = 5
+GPU_IDLE_MIB = 3000
 
 CREATE_NEW_CONSOLE = 0x00000010
 CREATE_BREAKAWAY_FROM_JOB = 0x01000000
@@ -66,7 +72,37 @@ def checkpoint_step():
 def read_log():
     if not TRAIN_LOG.exists():
         return ""
-    return TRAIN_LOG.read_text(encoding="utf-8", errors="replace")
+    try:
+        return TRAIN_LOG.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return ""
+
+
+def gpu_sample():
+    root = Path(os.environ.get("SystemRoot", r"C:\Windows"))
+    candidates = [
+        root / "System32" / "nvidia-smi.exe",
+        Path(r"C:\Program Files\NVIDIA Corporation\NVSMI\nvidia-smi.exe"),
+    ]
+    program = next((str(path) for path in candidates if path.exists()), "nvidia-smi")
+    try:
+        completed = subprocess.run(
+            [program, "--query-gpu=memory.used,utilization.gpu", "--format=csv,noheader,nounits"],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            check=False,
+            timeout=30,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    if completed.returncode != 0:
+        return None
+    numbers = [int(item) for item in re.findall(r"\d+", completed.stdout)]
+    if len(numbers) < 2:
+        return None
+    return numbers[0], numbers[1]
 
 
 def tail_after_marker(text):
@@ -77,7 +113,7 @@ def tail_after_marker(text):
 
 
 def logged_step(text):
-    found = [int(item) for item in re.findall(r"(\d+)/1149", text)]
+    found = [int(item) for item in re.findall(r"step\s+(\d+)\s*/\s*\d+", text)]
     if not found:
         return None
     return max(found)
@@ -99,26 +135,38 @@ def pid_exists(pid):
 def command_lines():
     powershell = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32" / "WindowsPowerShell" / "v1.0" / "powershell.exe"
     script = (
-        "Get-CimInstance Win32_Process | "
+        "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; "
+        "@(Get-CimInstance Win32_Process | "
         "Where-Object { $_.Name -match '^(python|cmd)(\\.exe)?$' } | "
-        "ForEach-Object { '{0}`t{1}`t{2}' -f $_.ProcessId, $_.ParentProcessId, ($_.CommandLine -replace '`t',' ') }"
+        "Select-Object ProcessId, ParentProcessId, CommandLine) | ConvertTo-Json -Compress"
     )
-    completed = subprocess.run(
-        [str(powershell), "-NoProfile", "-Command", script],
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        check=False,
-    )
+    try:
+        completed = subprocess.run(
+            [str(powershell), "-NoProfile", "-Command", script],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            check=False,
+            timeout=45,
+        )
+    except subprocess.TimeoutExpired as error:
+        raise RuntimeError("process list timed out") from error
+    raw = completed.stdout.strip()
+    if completed.returncode != 0 or not raw:
+        raise RuntimeError(f"process list failed: {completed.stderr.strip()}")
+    try:
+        data = json.loads(raw)
+    except json.JSONDecodeError as error:
+        raise RuntimeError(f"process list was not json: {raw[:400]}") from error
+    if isinstance(data, dict):
+        data = [data]
     rows = []
-    for line in completed.stdout.splitlines():
-        parts = line.split("\t", 2)
-        if len(parts) != 3:
-            continue
-        pid_text, parent_text, command = parts
-        if pid_text.strip().isdigit() and parent_text.strip().isdigit():
-            rows.append((int(pid_text.strip()), int(parent_text.strip()), command))
+    for item in data:
+        command = item.get("CommandLine") or ""
+        rows.append((int(item["ProcessId"]), int(item["ParentProcessId"]), command))
+    if not rows:
+        raise RuntimeError("process list was empty")
     return rows
 
 
@@ -146,19 +194,48 @@ def other_supervisors():
     ]
 
 
-def stop_matching(marker):
-    for pid in pids_matching(marker):
+def kill_pid(pid):
+    if not pid_exists(pid):
+        return
+    try:
         subprocess.run(
             ["taskkill", "/T", "/F", "/PID", str(pid)],
             capture_output=True,
             text=True,
             check=False,
+            timeout=30,
         )
-    for _ in range(30):
-        if not pids_matching(marker):
+    except subprocess.TimeoutExpired:
+        log(f"taskkill timed out for pid {pid}")
+
+
+def stop_matching(marker):
+    try:
+        found = pids_matching(marker)
+    except RuntimeError as error:
+        log(f"{error} while stopping {marker}")
+        return
+    for pid in found:
+        kill_pid(pid)
+    for _ in range(15):
+        try:
+            if not pids_matching(marker):
+                return
+        except RuntimeError as error:
+            log(str(error))
             return
         time.sleep(1)
-    raise RuntimeError(f"process still running: {marker}")
+    log(f"process still running after stop: {marker}")
+
+
+def still_running(worker_pid):
+    if pid_exists(worker_pid):
+        return True
+    try:
+        return bool(pids_matching("train_qlora.py") or pids_matching("--worker"))
+    except RuntimeError as error:
+        log(str(error))
+        return None
 
 
 class STARTUPINFOW(ctypes.Structure):
@@ -234,26 +311,33 @@ def worker():
     ctypes.windll.kernel32.SetConsoleTitleW("Undine train")
     os.environ.setdefault("PYTHONUNBUFFERED", "1")
     os.environ.setdefault("TOKENIZERS_PARALLELISM", "false")
+    os.environ["HF_HUB_OFFLINE"] = "1"
+    os.environ["TRANSFORMERS_OFFLINE"] = "1"
+    os.environ["HF_HUB_DISABLE_TELEMETRY"] = "1"
     TRAIN_LOG.parent.mkdir(parents=True, exist_ok=True)
-    log_handle = TRAIN_LOG.open("a", encoding="utf-8", buffering=1)
+    # The trainer writes straight to the log file. A pipe filled with
+    # carriage-return progress left the reader waiting for a newline and the
+    # trainer blocked on the next write, with the model still in GPU memory.
+    log_handle = TRAIN_LOG.open("ab", buffering=0)
     proc = subprocess.Popen(
         [str(PY), "-u", str(TRAIN)],
         cwd=ROOT,
-        stdout=subprocess.PIPE,
+        stdout=log_handle,
         stderr=subprocess.STDOUT,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        bufsize=1,
     )
-    assert proc.stdout is not None
-    for line in proc.stdout:
-        sys.stdout.write(line)
-        sys.stdout.flush()
-        log_handle.write(line)
-        log_handle.flush()
-    code = proc.wait()
     log_handle.close()
+    with TRAIN_LOG.open("rb") as follow:
+        follow.seek(0, os.SEEK_END)
+        while True:
+            chunk = follow.read(65536)
+            if chunk:
+                sys.stdout.write(chunk.decode("utf-8", errors="replace"))
+                sys.stdout.flush()
+                continue
+            if proc.poll() is not None:
+                break
+            time.sleep(0.25)
+    code = proc.wait()
     raise SystemExit(code)
 
 
@@ -267,6 +351,7 @@ def launch(start_step):
 
 
 def supervise():
+    ctypes.windll.kernel32.SetConsoleTitleW("Undine supervisor")
     others = other_supervisors()
     if others:
         log(f"supervisor already running: {others}")
@@ -276,7 +361,11 @@ def supervise():
     stop_matching("--worker")
     time.sleep(5)
     start_step = checkpoint_step() or 0
+    log(f"resume checkpoint {start_step}")
     failures = 0
+    stalls = 0
+    kill_failures = 0
+    idle_since = None
     pid, started = launch(start_step)
     while True:
         time.sleep(POLL_SECONDS)
@@ -284,27 +373,83 @@ def supervise():
         if training_finished(text) and ADAPTER.exists():
             log(f"finished {ADAPTER}")
             return
-        alive = pid_exists(pid) or bool(pids_matching("train_qlora.py"))
+        alive = still_running(pid)
+        if alive is None:
+            continue
         step = logged_step(tail_after_marker(text))
         saved = checkpoint_step()
-        if alive and saved is not None and saved >= start_step + INTERVAL:
+        cycle_done = saved is not None and saved >= start_step + INTERVAL
+        if alive and cycle_done:
             log(f"restart after checkpoint {saved}, log step {step}")
+            kill_pid(pid)
             stop_matching("--worker")
             stop_matching("train_qlora.py")
+            left = still_running(pid)
+            if left is None or left:
+                kill_failures += 1
+                log(f"trainer still alive after stop, retry {kill_failures}")
+                if kill_failures >= 5:
+                    log("stopped after repeated failed kills")
+                    raise SystemExit(1)
+                continue
             time.sleep(20)
             start_step = checkpoint_step() or saved
             failures = 0
+            stalls = 0
+            kill_failures = 0
+            idle_since = None
             pid, started = launch(start_step)
             continue
+        sample = gpu_sample() if alive else None
+        stalled = False
+        if sample is not None:
+            memory, util = sample
+            # Low memory means startup never loaded the model. High memory with
+            # almost no GPU use means the model is resident and the step is stuck.
+            stalled = memory < GPU_IDLE_MIB or util < 15
+        if stalled:
+            if idle_since is None:
+                idle_since = time.time()
+            elif time.time() - idle_since >= STALL_SECONDS:
+                stalls += 1
+                log(
+                    f"gpu stalled memory={sample[0]} util={sample[1]} "
+                    f"for {STALL_SECONDS // 60} min, restart {stalls}, checkpoint {saved}"
+                )
+                if stalls >= STALL_LIMIT:
+                    log("stopped after repeated gpu-idle stalls")
+                    raise SystemExit(1)
+                kill_pid(pid)
+                stop_matching("--worker")
+                stop_matching("train_qlora.py")
+                if still_running(pid) is not False:
+                    log("trainer still alive after stall stop, retry next poll")
+                    continue
+                time.sleep(20)
+                start_step = checkpoint_step() or start_step
+                failures = 0
+                idle_since = None
+                pid, started = launch(start_step)
+                continue
+        else:
+            idle_since = None
         if alive:
             continue
         if training_finished(read_log()) and ADAPTER.exists():
             log(f"finished {ADAPTER}")
             return
-        if time.time() - started < LOAD_GRACE_SECONDS and step is None:
-            failures += 1
-        else:
-            failures += 1
+        saved = checkpoint_step()
+        if saved is not None and saved >= start_step + INTERVAL:
+            log(f"cycle done at checkpoint {saved}, log step {step}")
+            time.sleep(15)
+            start_step = saved
+            failures = 0
+            stalls = 0
+            kill_failures = 0
+            idle_since = None
+            pid, started = launch(start_step)
+            continue
+        failures += 1
         log(f"trainer exited, failure {failures}, checkpoint {checkpoint_step()}")
         if failures >= 3:
             log("stopped after 3 exits without a finished adapter")
@@ -315,7 +460,12 @@ def supervise():
 
 
 if __name__ == "__main__":
-    if "--worker" in sys.argv:
-        worker()
-    else:
-        supervise()
+    try:
+        if "--worker" in sys.argv:
+            worker()
+        else:
+            supervise()
+    except Exception:
+        import traceback
+        log("crashed\n" + traceback.format_exc())
+        raise

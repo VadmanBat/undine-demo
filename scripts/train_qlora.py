@@ -6,19 +6,32 @@
 #
 # models/undine-lora is the previous adapter and is not read or overwritten.
 # This run starts a new LoRA on the base model and writes models/undine-lora-points.
+# Each process trains SEGMENT new optimizer steps, writes that checkpoint, and
+# exits. The final adapter is written only when max_steps is reached.
+# train_until_done.py starts the next process from that checkpoint.
 
 import os
 
+# expandable_segments is rejected on this Windows build and only produces a warning.
 os.environ.setdefault(
     "PYTORCH_CUDA_ALLOC_CONF",
-    "expandable_segments:True,garbage_collection_threshold:0.8",
+    "garbage_collection_threshold:0.8",
 )
 os.environ.setdefault(
     "PYTORCH_ALLOC_CONF",
-    "expandable_segments:True,garbage_collection_threshold:0.8",
+    "garbage_collection_threshold:0.8",
 )
+os.environ.setdefault("TQDM_DISABLE", "1")
+os.environ.setdefault("HF_HUB_DISABLE_PROGRESS_BARS", "1")
+# The base model is already in the local Hugging Face cache. A hub request can
+# block for days when the TLS handshake never finishes, and the process stays
+# alive without using the GPU. Stay offline so load and save fail fast instead.
+os.environ["HF_HUB_OFFLINE"] = "1"
+os.environ["TRANSFORMERS_OFFLINE"] = "1"
+os.environ["HF_HUB_DISABLE_TELEMETRY"] = "1"
 
 import json
+import time
 from pathlib import Path
 
 import torch
@@ -26,11 +39,15 @@ from peft import LoraConfig, get_peft_model
 from transformers import (
     AutoModelForCausalLM,
     AutoTokenizer,
-    BitsAndBytesConfig,
+    PrinterCallback,
     Trainer,
     TrainerCallback,
     TrainingArguments,
 )
+from transformers.utils import logging as hf_logging
+
+hf_logging.set_verbosity_error()
+hf_logging.disable_progress_bar()
 
 ROOT = Path(__file__).resolve().parents[1]
 TRACES = ROOT / "data" / "agent-traces.jsonl"
@@ -44,6 +61,9 @@ CHECKPOINTS = ADAPTER.parent / "undine-lora-points-checkpoints"
 LIMIT = 4096
 OBJECTIVE = "points-processes-v1"
 HEADER = "<｜Assistant｜>"
+# One process trains this many new optimizer steps, saves, and exits.
+# train_until_done.py INTERVAL must stay equal to this.
+SEGMENT = 10
 
 
 def load_rows():
@@ -147,42 +167,163 @@ def latest_checkpoint(directory):
     return str(found[-1][1])
 
 
+def format_duration(seconds):
+    whole = int(round(max(0.0, float(seconds))))
+    days, rest = divmod(whole, 86400)
+    hours, rest = divmod(rest, 3600)
+    minutes, secs = divmod(rest, 60)
+    if days:
+        return f"{days}d {hours:02d}h {minutes:02d}m"
+    if hours:
+        return f"{hours}h {minutes:02d}m {secs:02d}s"
+    if minutes:
+        return f"{minutes}m {secs:02d}s"
+    return f"{secs}s"
+
+
+def format_step(step, total, epoch, origin, step_seconds):
+    done = step - origin
+    last = step_seconds[-1]
+    mean = sum(step_seconds) / len(step_seconds)
+    left = mean * max(total - step, 0)
+    pct = 100.0 * step / total if total else 0.0
+    return (
+        f"step {step:>4} / {total:<4}   {pct:5.1f}%   epoch {epoch:.4f}   "
+        f"segment {done}/{SEGMENT}\n"
+        f"      took {format_duration(last):>12}   "
+        f"mean {format_duration(mean):>12}   "
+        f"left {format_duration(left):>12}"
+    )
+
+
+def as_float(value):
+    if value is None:
+        return None
+    if hasattr(value, "item"):
+        value = value.item()
+    return float(value)
+
+
+def align_checkpoint_schedule(path, save_steps, logging_steps):
+    state_path = Path(path) / "trainer_state.json"
+    state = json.loads(state_path.read_text(encoding="utf-8"))
+    changed = False
+    if state.get("save_steps") != save_steps:
+        state["save_steps"] = save_steps
+        changed = True
+    if state.get("logging_steps") != logging_steps:
+        state["logging_steps"] = logging_steps
+        changed = True
+    if not changed:
+        return
+    state_path.write_text(json.dumps(state, indent=2) + "\n", encoding="utf-8")
+    print(f"aligned schedule in {state_path}", flush=True)
+
+
+def keep_adapter_weights_only(model):
+    # Offline mode makes the "was the vocab resized?" check return unknown, and
+    # peft warns on every save. Embeddings are not trained, so skip that check.
+    original = model.save_pretrained
+
+    def save_pretrained(*args, **kwargs):
+        kwargs["save_embedding_layers"] = False
+        return original(*args, **kwargs)
+
+    model.save_pretrained = save_pretrained
+    return model
+
+
 class Stamp(TrainerCallback):
     def __init__(self):
         self.origin = 0
+        self.interval_exit = False
+        self.step_started = None
+        self.step_seconds = []
 
     def on_train_begin(self, args, state, control, **kwargs):
-        # Resume loads save_steps from the checkpoint. Count ten steps from this
-        # process, not from an absolute multiple of that stored interval.
         self.origin = int(state.global_step)
-        state.save_steps = 1_000_000_000
-        print(f"save every 10 optimizer steps from {self.origin}", flush=True)
+        state.save_steps = int(args.save_steps)
+        state.logging_steps = int(args.logging_steps)
+        target = self.origin + SEGMENT
+        if target >= int(state.max_steps):
+            print(f"final cycle  {self.origin} -> {state.max_steps}", flush=True)
+        else:
+            print(
+                f"cycle  {self.origin} -> {target}   of {state.max_steps}   then save and exit",
+                flush=True,
+            )
+        return control
+
+    def on_step_begin(self, args, state, control, **kwargs):
+        self.step_started = time.perf_counter()
         return control
 
     def on_step_end(self, args, state, control, **kwargs):
+        now = time.perf_counter()
+        if self.step_started is None:
+            last = 0.0
+        else:
+            last = now - self.step_started
+        self.step_started = None
+        self.step_seconds.append(last)
+        print(
+            format_step(
+                int(state.global_step),
+                int(state.max_steps),
+                float(state.epoch or 0.0),
+                self.origin,
+                self.step_seconds,
+            ),
+            flush=True,
+        )
         done = int(state.global_step) - self.origin
-        if done > 0 and done % 10 == 0:
+        finished = int(state.global_step) >= int(state.max_steps)
+        if done > 0 and done % SEGMENT == 0 and not finished:
             control.should_save = True
+            control.should_training_stop = True
+            self.interval_exit = True
+        return control
+
+    def on_log(self, args, state, control, logs=None, **kwargs):
+        if not logs or "loss" not in logs:
+            return control
+        loss = as_float(logs.get("loss"))
+        parts = [f"      loss {loss:.4f}"]
+        grad = as_float(logs.get("grad_norm"))
+        if grad is not None:
+            parts.append(f"grad {grad:.3f}")
+        learning_rate = as_float(logs.get("learning_rate"))
+        if learning_rate is not None:
+            parts.append(f"lr {learning_rate:.3e}")
+        print("   ".join(parts), flush=True)
         return control
 
     def on_save(self, args, state, control, **kwargs):
         path = Path(args.output_dir) / f"checkpoint-{state.global_step}" / "objective.txt"
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(OBJECTIVE + "\n", encoding="utf-8")
+        print(f"      saved checkpoint-{state.global_step}", flush=True)
+        if self.interval_exit:
+            print("      exit, next cycle starts from this checkpoint", flush=True)
         return control
 
 
 def main():
+    print("offline hub, load tokenizer", flush=True)
     tools, rows = load_rows()
-    tokenizer = AutoTokenizer.from_pretrained(BASE, revision=BASE_REVISION, trust_remote_code=False)
+    tokenizer = AutoTokenizer.from_pretrained(
+        BASE,
+        revision=BASE_REVISION,
+        trust_remote_code=False,
+        local_files_only=True,
+    )
     tokenizer.chat_template = TEMPLATE.read_text(encoding="utf-8")
     if tokenizer.pad_token_id is None or tokenizer.pad_token in {None, "<|vision_pad|>"}:
         tokenizer.pad_token = tokenizer.eos_token
     pairs, longest = build_pairs(tokenizer, tools, rows)
     print(f"traces {len(rows)} pairs {len(pairs)} longest {longest}", flush=True)
     print(
-        "speed tf32 sdpa empty_cache_steps 20 alloc "
-        + os.environ.get("PYTORCH_CUDA_ALLOC_CONF", ""),
+        "tf32 sdpa empty_cache_steps 20 alloc " + os.environ.get("PYTORCH_CUDA_ALLOC_CONF", ""),
         flush=True,
     )
     preview = ADAPTER.parent / "train-preview.txt"
@@ -197,20 +338,17 @@ def main():
         print("preview only", flush=True)
         return
 
-    quant = BitsAndBytesConfig(
-        load_in_4bit=True,
-        bnb_4bit_quant_type="nf4",
-        bnb_4bit_use_double_quant=True,
-        bnb_4bit_compute_dtype=torch.bfloat16,
-    )
+    # The cached model already stores nf4, double quant, and bfloat16 compute.
+    # Passing another BitsAndBytesConfig is ignored and prints a warning.
+    print("loading base model", flush=True)
     model = AutoModelForCausalLM.from_pretrained(
         BASE,
         revision=BASE_REVISION,
-        quantization_config=quant,
         device_map={"": 0},
         dtype=torch.bfloat16,
         attn_implementation="sdpa",
         trust_remote_code=False,
+        local_files_only=True,
     )
     model.config.use_cache = False
     model.enable_input_require_grads()
@@ -226,6 +364,7 @@ def main():
             target_modules=["q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj"],
         ),
     )
+    model = keep_adapter_weights_only(model)
     if ADAPTER.resolve() == PREVIOUS.resolve():
         raise RuntimeError("refusing to overwrite models/undine-lora")
     print(f"fresh LoRA on {BASE} revision {BASE_REVISION}", flush=True)
@@ -241,10 +380,11 @@ def main():
         warmup_steps=0.05,
         bf16=True,
         tf32=True,
-        logging_steps=5,
+        logging_steps=1,
         logging_first_step=True,
         save_strategy="steps",
-        save_steps=10,
+        save_steps=SEGMENT,
+        disable_tqdm=True,
         save_total_limit=16,
         torch_empty_cache_steps=20,
         optim="paged_adamw_8bit",
@@ -255,19 +395,25 @@ def main():
         dataloader_pin_memory=True,
         seed=7,
     )
+    stamp = Stamp()
     trainer = Trainer(
         model=model,
         args=args,
         train_dataset=pairs,
         data_collator=Collator(tokenizer.pad_token_id),
-        callbacks=[Stamp()],
+        callbacks=[stamp],
     )
+    trainer.remove_callback(PrinterCallback)
     resume = latest_checkpoint(CHECKPOINTS)
     if resume is None:
         print("resume none", flush=True)
     else:
+        align_checkpoint_schedule(resume, SEGMENT, 1)
         print(f"resume {resume}", flush=True)
     result = trainer.train(resume_from_checkpoint=resume)
+    if stamp.interval_exit:
+        print(f"interval exit step {int(trainer.state.global_step)}", flush=True)
+        return
     print(f"train_loss {result.training_loss}", flush=True)
     ADAPTER.mkdir(parents=True, exist_ok=True)
     model.save_pretrained(ADAPTER)
