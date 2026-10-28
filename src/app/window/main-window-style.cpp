@@ -173,6 +173,12 @@ QPushButton {
 }
 QPushButton:hover { background: #2e4258; }
 QPushButton:disabled { color: #6d7d90; background: #1a2430; }
+QPushButton#derivativesBtn:checked {
+    background: #1a3348;
+    color: #8ec8f0;
+    border-color: #3d9eea;
+}
+QPushButton#derivativesBtn:checked:hover { background: #21425e; }
 QWidget#chatRoot { background: #12181f; border: none; }
 QScrollArea#chatScroll { border: none; background: #12181f; }
 QFrame#userBubble { background: #243447; border: none; border-radius: 18px; }

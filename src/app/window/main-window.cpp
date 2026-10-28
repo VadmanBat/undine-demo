@@ -13,6 +13,7 @@
 #include <QDoubleSpinBox>
 #include <QLabel>
 #include <QOverload>
+#include <QPushButton>
 #include <QSignalBlocker>
 #include <QStackedWidget>
 #include <QTabBar>
@@ -241,6 +242,16 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
 
 void MainWindow::bind() {
     connect(tabs_, &QTabBar::currentChanged, this, [this](int) { apply_mode(); });
+    connect(derivatives_, &QPushButton::toggled, this, [this](bool on) {
+        derivatives_view_ = on;
+        derivatives_note_->setVisible(on);
+        derivatives_->setToolTip(
+            on ? QStringLiteral("Вернуть таблицу свойств")
+               : QStringLiteral("Переключить таблицу на частные производные. Независимые переменные — "
+                                "давление и энтальпия. На линии насыщения жидкость и пар считаются со "
+                                "стороны своей фазы."));
+        present();
+    });
     connect(pressure_, &QDoubleSpinBox::valueChanged, this, [this](double value) {
         pressure_pa_ = units::to_si(units::Quantity::Pressure, pressure_unit_, value);
         recompute();

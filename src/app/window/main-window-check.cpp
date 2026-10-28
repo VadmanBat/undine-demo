@@ -4,9 +4,11 @@
 #include "ai/tools/water-tools.hpp"
 #include "app/table/table-copy.hpp"
 #include "app/window/main-window.hpp"
+#include "undine/derivatives.hpp"
 #include "undine/if97.hpp"
 #include "vessel/view/vessel-view.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <iostream>
 #include <QClipboard>
@@ -17,6 +19,7 @@
 #include <QJsonDocument>
 #include <QLabel>
 #include <QLineEdit>
+#include <QPushButton>
 #include <QSignalBlocker>
 #include <QTabBar>
 #include <QTableWidget>
@@ -242,6 +245,102 @@ bool MainWindow::selfCheck() {
     if (top.y() < 0 || top != bottom || top.y() + 4 < field_bottom) {
         std::cout << "unit popup " << top.x() << "," << top.y() << " " << bottom.x() << "," << bottom.y() << " field "
                   << field_bottom << "\n";
+        return false;
+    }
+
+    QGuiApplication::processEvents();
+    QImage tabs_image(tabs_->size(), QImage::Format_ARGB32_Premultiplied);
+    tabs_image.fill(Qt::transparent);
+    tabs_->render(&tabs_image);
+    const auto cap_pixels = [this, &tabs_image](int index) {
+        const QRect bounds = tabs_->tabRect(index);
+        int count          = 0;
+        const int y0       = std::clamp(bounds.top() + 1, 0, tabs_image.height() - 1);
+        const int y1       = std::clamp(bounds.top() + 3, 0, tabs_image.height() - 1);
+        const int x0       = std::clamp(bounds.left() + 8, 0, tabs_image.width() - 1);
+        const int x1       = std::clamp(bounds.right() - 8, 0, tabs_image.width() - 1);
+        for (int y = y0; y <= y1; ++y) {
+            for (int x = x0; x <= x1; ++x) {
+                const QColor color = tabs_image.pixelColor(x, y);
+                if (std::abs(color.red() - 94) <= 20 && std::abs(color.green() - 194) <= 20 &&
+                    std::abs(color.blue() - 183) <= 20) {
+                    ++count;
+                }
+            }
+        }
+        return count;
+    };
+    const int plain_cap              = cap_pixels(static_cast<int>(QueryMode::PressureTemperature));
+    const QueryMode saturated_tabs[] = {QueryMode::PressureQuality, QueryMode::TemperatureQuality,
+                                        QueryMode::SaturationPressure, QueryMode::SaturationTemperature};
+    bool saturated_marked            = plain_cap == 0;
+    for (const QueryMode mode : saturated_tabs) {
+        if (cap_pixels(static_cast<int>(mode)) < 30) {
+            saturated_marked = false;
+        }
+    }
+    if (!saturated_marked || tabs_->tabData(static_cast<int>(QueryMode::PressureTemperature)).toInt() == 1 ||
+        tabs_->tabData(static_cast<int>(QueryMode::SaturationPressure)).toInt() != 1) {
+        std::cout << "saturation tabs " << plain_cap << " " << cap_pixels(static_cast<int>(QueryMode::PressureQuality))
+                  << " " << cap_pixels(static_cast<int>(QueryMode::SaturationPressure)) << "\n";
+        return false;
+    }
+
+    const auto close_enough = [](double shown, double expected) {
+        const double scale = std::max(std::abs(expected), 1.0e-12);
+        return std::abs(shown - expected) <= 1.0e-4 * scale;
+    };
+    tabs_->setCurrentIndex(static_cast<int>(QueryMode::PressureTemperature));
+    pressure_->setValue(0.1);
+    temperature_->setValue(25.0);
+    derivatives_->setChecked(true);
+    QGuiApplication::processEvents();
+    const int slope_row                = row_named(results_, QStringLiteral("(∂T/∂h)_p"));
+    bool slope_ok                      = false;
+    const double slope                 = cell_number(results_, slope_row, 1, slope_ok);
+    const undine::Derivatives expected = undine::if97::derivativesAt(state_);
+    const QString slope_text           = cell_text(results_, slope_row, 1);
+    if (!derivatives_view_ || !derivatives_note_->isVisible() || results_->rowCount() != DERIVATIVE_ROWS ||
+        results_->columnCount() != 3 || results_->horizontalHeaderItem(0)->text() != QStringLiteral("Производная") ||
+        cell_text(results_, 0, 2) != QStringLiteral("кг/(м³·Па)") || !slope_ok ||
+        slope_text.contains(QLatin1Char('.')) || !close_enough(slope, expected.dT_dh_p) ||
+        !std::isfinite(expected.drho_dp_h)) {
+        std::cout << "derivatives " << slope_text.toStdString() << " rows " << results_->rowCount() << "\n";
+        return false;
+    }
+
+    tabs_->setCurrentIndex(static_cast<int>(QueryMode::PressureQuality));
+    pressure_->setValue(1.0);
+    quality_->setValue(0.4);
+    const int isotherm = row_named(results_, QStringLiteral("(∂T/∂h)_p"));
+    if (cell_text(results_, isotherm, 1) != QStringLiteral("0") || cell_text(results_, 0, 1) == QStringLiteral("—")) {
+        std::cout << "two-phase derivative " << cell_text(results_, isotherm, 1).toStdString() << " / "
+                  << cell_text(results_, 0, 1).toStdString() << "\n";
+        return false;
+    }
+
+    tabs_->setCurrentIndex(static_cast<int>(QueryMode::SaturationPressure));
+    bool liquid_ok                            = false;
+    bool vapor_ok                             = false;
+    const double liquid_slope                 = cell_number(results_, 0, 1, liquid_ok);
+    const double vapor_slope                  = cell_number(results_, 0, 2, vapor_ok);
+    const undine::Derivatives liquid_expected = undine::if97::derivativesAt(saturation_.liquid);
+    const undine::Derivatives vapor_expected  = undine::if97::derivativesAt(saturation_.vapor);
+    if (results_->columnCount() != 4 || !liquid_ok || !vapor_ok ||
+        !close_enough(liquid_slope, liquid_expected.drho_dp_h) ||
+        !close_enough(vapor_slope, vapor_expected.drho_dp_h) ||
+        std::abs(liquid_slope - vapor_slope) <= 1.0e-4 * std::max(std::abs(liquid_slope), std::abs(vapor_slope)) ||
+        cell_text(results_, 0, 3) != QStringLiteral("кг/(м³·Па)")) {
+        std::cout << "saturation derivatives " << cell_text(results_, 0, 1).toStdString() << " / "
+                  << cell_text(results_, 0, 2).toStdString() << "\n";
+        return false;
+    }
+
+    derivatives_->setChecked(false);
+    if (derivatives_view_ || derivatives_note_->isVisible() || row_named(results_, QStringLiteral("Плотность")) < 0 ||
+        results_->horizontalHeaderItem(0)->text() != QStringLiteral("Свойство") ||
+        cell_text(results_, 0, 1) != QStringLiteral("Жидкость") || cell_text(results_, 0, 2) != QStringLiteral("Пар")) {
+        std::cout << "derivatives back " << cell_text(results_, 0, 1).toStdString() << "\n";
         return false;
     }
     return true;

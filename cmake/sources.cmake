@@ -4,6 +4,7 @@ set(UNDINE_DEMO_SOURCES
 
         src/app/window/main-window-check-formula.cpp
         src/app/window/main-window-check.cpp
+        src/app/window/main-window-derivatives.cpp
         src/app/window/main-window-regions.cpp
         src/app/window/main-window-style.cpp
         src/app/window/main-window-table.cpp

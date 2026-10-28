@@ -17,6 +17,9 @@
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QLabel>
+#include <QPainter>
+#include <QPaintEvent>
+#include <QPushButton>
 #include <QSizePolicy>
 #include <QStackedWidget>
 #include <QTabBar>
@@ -169,6 +172,26 @@ public:
     void setSpacer(int index) { spacer_ = index; }
 
 protected:
+    // The stylesheet paints every tab the same color. The cap is drawn afterwards
+    // so the saturated-state tabs stay marked.
+    void paintEvent(QPaintEvent* event) override {
+        QTabBar::paintEvent(event);
+        QPainter painter(this);
+        painter.setPen(Qt::NoPen);
+        const QColor mark(QStringLiteral("#5ec2b7"));
+        for (int index = 0; index < count(); ++index) {
+            if (tabData(index).toInt() != 1) {
+                continue;
+            }
+            const QRect rect = tabRect(index);
+            const int cap    = rect.width() - 12;
+            if (cap <= 0 || rect.height() <= 0) {
+                continue;
+            }
+            painter.fillRect(QRect(rect.left() + 6, rect.top() + 1, cap, 3), mark);
+        }
+    }
+
     QSize tabSizeHint(int index) const override {
         const QSize base = QTabBar::tabSizeHint(index);
         if (index != spacer_ || width() <= 0) {
@@ -226,6 +249,11 @@ void MainWindow::build_ui() {
     add_mode(tabs_, QStringLiteral("T, x"), QStringLiteral("Температура и паросодержание"));
     add_mode(tabs_, QStringLiteral("насыщ. P"), QStringLiteral("Насыщение по давлению"));
     add_mode(tabs_, QStringLiteral("насыщ. T"), QStringLiteral("Насыщение по температуре"));
+    const QueryMode saturated[] = {QueryMode::PressureQuality, QueryMode::TemperatureQuality,
+                                   QueryMode::SaturationPressure, QueryMode::SaturationTemperature};
+    for (const QueryMode mode : saturated) {
+        tabs_->setTabData(static_cast<int>(mode), 1);
+    }
     const bool assistant = models_directory_present();
     if (assistant) {
         add_mode(tabs_, QStringLiteral("ИИ"), QStringLiteral("Вода и водяной пар"));
@@ -325,6 +353,22 @@ void MainWindow::build_ui() {
     output->setObjectName(QStringLiteral("panel"));
     auto* output_layout = new QVBoxLayout(output);
     output_layout->setContentsMargins(8, 8, 8, 8);
+    auto* head = new QHBoxLayout;
+    head->setContentsMargins(4, 2, 4, 2);
+    head->setSpacing(12);
+    derivatives_ = new QPushButton(QStringLiteral("Частные производные"), output);
+    derivatives_->setObjectName(QStringLiteral("derivativesBtn"));
+    derivatives_->setCheckable(true);
+    derivatives_->setToolTip(
+        QStringLiteral("Переключить таблицу на частные производные. Независимые переменные — давление и энтальпия. "
+                       "На линии насыщения жидкость и пар считаются со стороны своей фазы."));
+    derivatives_note_ = new QLabel(QStringLiteral("Независимые переменные p и h"), output);
+    derivatives_note_->setObjectName(QStringLiteral("muted"));
+    derivatives_note_->setVisible(false);
+    head->addWidget(derivatives_, 0, Qt::AlignLeft);
+    head->addWidget(derivatives_note_, 0, Qt::AlignVCenter);
+    head->addStretch(1);
+    output_layout->addLayout(head);
     results_ = new QTableWidget(output);
     window::arm_table(results_);
     results_->setFocusPolicy(Qt::ClickFocus);

@@ -12,6 +12,7 @@ class ExplainPanel;
 class QComboBox;
 class QDoubleSpinBox;
 class QLabel;
+class QPushButton;
 class QTabBar;
 class QTableWidget;
 class QStackedWidget;
@@ -21,10 +22,12 @@ class VesselView;
 class MainWindow : public QMainWindow {
     Q_OBJECT
 
-    static constexpr int RESULT_ROWS = 17;
+    static constexpr int RESULT_ROWS     = 17;
+    static constexpr int DERIVATIVE_ROWS = 7;
 
     QueryMode mode_        = QueryMode::PressureTemperature;
     bool saturation_view_  = false;
+    bool derivatives_view_ = false;
     double pressure_pa_    = 0.1e6;
     double temperature_k_  = 298.15;
     double enthalpy_j_     = 0;
@@ -61,6 +64,8 @@ class MainWindow : public QMainWindow {
     QComboBox* quality_units_     = nullptr;
     VesselView* vessel_           = nullptr;
     QTableWidget* results_        = nullptr;
+    QPushButton* derivatives_     = nullptr;
+    QLabel* derivatives_note_     = nullptr;
     QWidget* regions_page_        = nullptr;
     QTableWidget* regions_        = nullptr;
     int regions_tab_              = -1;
@@ -74,6 +79,8 @@ class MainWindow : public QMainWindow {
     void present();
     void rebuild_table();
     void refill();
+    void rebuild_derivatives();
+    void refill_derivatives();
     void mark_regions();
     void show_margins();
     void tune_spin(QDoubleSpinBox* spin, units::Quantity quantity, int unit, double si);

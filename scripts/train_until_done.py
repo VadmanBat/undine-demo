@@ -11,6 +11,7 @@ import os
 import re
 import subprocess
 import sys
+import threading
 import time
 from ctypes import wintypes
 from pathlib import Path
@@ -36,11 +37,65 @@ CREATE_BREAKAWAY_FROM_JOB = 0x01000000
 
 
 def log(message):
+    # File only. A console in QuickEdit mode, or a full console buffer, blocks
+    # the writer forever. That used to freeze the supervisor after a checkpoint
+    # line, so the next cycle never started.
     line = time.strftime("%Y-%m-%d %H:%M:%S ") + message
     SUPER_LOG.parent.mkdir(parents=True, exist_ok=True)
     with SUPER_LOG.open("a", encoding="utf-8") as handle:
         handle.write(line + "\n")
-    print(line, flush=True)
+
+
+def disable_quick_edit():
+    kernel32 = ctypes.windll.kernel32
+    handle = kernel32.GetStdHandle(-10)
+    mode = wintypes.DWORD()
+    if not kernel32.GetConsoleMode(handle, ctypes.byref(mode)):
+        return
+    extended = 0x0080
+    quick_edit = 0x0040
+    kernel32.SetConsoleMode(handle, (mode.value | extended) & ~quick_edit)
+
+
+def become_service():
+    # This session kills its own processes when it ends. WMI starts the
+    # supervisor outside that job, with no console of its own.
+    if "--service" in sys.argv or "--worker" in sys.argv:
+        return
+    script_path = str(Path(__file__).resolve())
+    command = f'"{PY}" -u "{script_path}" --service'
+    escaped = command.replace("'", "''")
+    root = str(ROOT).replace("'", "''")
+    powershell = (
+        Path(os.environ.get("SystemRoot", r"C:\Windows"))
+        / "System32"
+        / "WindowsPowerShell"
+        / "v1.0"
+        / "powershell.exe"
+    )
+    ps = (
+        "$r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ "
+        f"CommandLine = '{escaped}'; CurrentDirectory = '{root}' "
+        "}; if ($r.ReturnValue -ne 0) { Write-Error $r.ReturnValue; exit 1 }"
+    )
+    try:
+        completed = subprocess.run(
+            [str(powershell), "-NoProfile", "-Command", ps],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            check=False,
+            timeout=60,
+        )
+    except (OSError, subprocess.TimeoutExpired) as error:
+        log(f"detached start failed ({error}); running here")
+        return
+    if completed.returncode == 0:
+        log("detached supervisor started")
+        raise SystemExit(0)
+    detail = completed.stderr.strip() or completed.stdout.strip()
+    log(f"detached start failed; running here: {detail}")
 
 
 def checkpoint_step():
@@ -309,6 +364,7 @@ def open_train_window():
 
 def worker():
     ctypes.windll.kernel32.SetConsoleTitleW("Undine train")
+    disable_quick_edit()
     os.environ.setdefault("PYTHONUNBUFFERED", "1")
     os.environ.setdefault("TOKENIZERS_PARALLELISM", "false")
     os.environ["HF_HUB_OFFLINE"] = "1"
@@ -326,17 +382,27 @@ def worker():
         stderr=subprocess.STDOUT,
     )
     log_handle.close()
-    with TRAIN_LOG.open("rb") as follow:
-        follow.seek(0, os.SEEK_END)
-        while True:
-            chunk = follow.read(65536)
-            if chunk:
-                sys.stdout.write(chunk.decode("utf-8", errors="replace"))
-                sys.stdout.flush()
-                continue
-            if proc.poll() is not None:
-                break
-            time.sleep(0.25)
+
+    def mirror():
+        with TRAIN_LOG.open("rb") as follow:
+            follow.seek(0, os.SEEK_END)
+            while True:
+                chunk = follow.read(65536)
+                if chunk:
+                    try:
+                        sys.stdout.write(chunk.decode("utf-8", errors="replace"))
+                        sys.stdout.flush()
+                    except OSError:
+                        return
+                    continue
+                if proc.poll() is not None:
+                    return
+                time.sleep(0.25)
+
+    # Console output must not keep this process alive after the trainer exits.
+    # A blocked console write used to leave the worker up, so the supervisor
+    # never started the next cycle.
+    threading.Thread(target=mirror, daemon=True).start()
     code = proc.wait()
     raise SystemExit(code)
 
@@ -350,8 +416,29 @@ def launch(start_step):
     return pid, time.time()
 
 
+def wait_until_stopped(pid, seconds):
+    deadline = time.time() + seconds
+    while time.time() < deadline:
+        left = still_running(pid)
+        if left is False:
+            return True
+        time.sleep(2)
+    return False
+
+
+def stop_trainer(pid):
+    kill_pid(pid)
+    stop_matching("--worker")
+    stop_matching("train_qlora.py")
+    return still_running(pid) is False
+
+
 def supervise():
     ctypes.windll.kernel32.SetConsoleTitleW("Undine supervisor")
+    disable_quick_edit()
+    # The launcher process is still exiting when WMI starts this one.
+    if "--service" in sys.argv:
+        time.sleep(3)
     others = other_supervisors()
     if others:
         log(f"supervisor already running: {others}")
@@ -380,19 +467,17 @@ def supervise():
         saved = checkpoint_step()
         cycle_done = saved is not None and saved >= start_step + INTERVAL
         if alive and cycle_done:
-            log(f"restart after checkpoint {saved}, log step {step}")
-            kill_pid(pid)
-            stop_matching("--worker")
-            stop_matching("train_qlora.py")
-            left = still_running(pid)
-            if left is None or left:
-                kill_failures += 1
-                log(f"trainer still alive after stop, retry {kill_failures}")
-                if kill_failures >= 5:
-                    log("stopped after repeated failed kills")
-                    raise SystemExit(1)
-                continue
-            time.sleep(20)
+            log(f"checkpoint {saved} is in, waiting for the trainer to exit, log step {step}")
+            if not wait_until_stopped(pid, 180):
+                log(f"trainer stayed up after checkpoint {saved}, stopping it")
+                if not stop_trainer(pid):
+                    kill_failures += 1
+                    log(f"trainer still alive after stop, retry {kill_failures}")
+                    if kill_failures >= 5:
+                        log("stopped after repeated failed kills")
+                        raise SystemExit(1)
+                    continue
+            time.sleep(5)
             start_step = checkpoint_step() or saved
             failures = 0
             stalls = 0
@@ -404,9 +489,15 @@ def supervise():
         stalled = False
         if sample is not None:
             memory, util = sample
-            # Low memory means startup never loaded the model. High memory with
-            # almost no GPU use means the model is resident and the step is stuck.
-            stalled = memory < GPU_IDLE_MIB or util < 15
+            # Low memory during load is normal. After the grace period it means
+            # startup never loaded the model. High memory with almost no GPU
+            # use means the model is resident and the step is stuck.
+            loaded = memory >= GPU_IDLE_MIB
+            past_grace = time.time() - started >= LOAD_GRACE_SECONDS
+            if loaded and util < 15:
+                stalled = True
+            elif (not loaded) and past_grace:
+                stalled = True
         if stalled:
             if idle_since is None:
                 idle_since = time.time()
@@ -419,10 +510,7 @@ def supervise():
                 if stalls >= STALL_LIMIT:
                     log("stopped after repeated gpu-idle stalls")
                     raise SystemExit(1)
-                kill_pid(pid)
-                stop_matching("--worker")
-                stop_matching("train_qlora.py")
-                if still_running(pid) is not False:
+                if not stop_trainer(pid):
                     log("trainer still alive after stall stop, retry next poll")
                     continue
                 time.sleep(20)
@@ -451,10 +539,10 @@ def supervise():
             continue
         failures += 1
         log(f"trainer exited, failure {failures}, checkpoint {checkpoint_step()}")
-        if failures >= 3:
-            log("stopped after 3 exits without a finished adapter")
+        if failures >= 8:
+            log("stopped after 8 exits without a new checkpoint")
             raise SystemExit(1)
-        time.sleep(15)
+        time.sleep(min(300, 30 * failures))
         start_step = checkpoint_step() or start_step
         pid, started = launch(start_step)
 
@@ -464,6 +552,7 @@ if __name__ == "__main__":
         if "--worker" in sys.argv:
             worker()
         else:
+            become_service()
             supervise()
     except Exception:
         import traceback

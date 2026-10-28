@@ -93,7 +93,8 @@ void put_text(QTableWidget* table, int row, int column, const QString& text, con
 
 void MainWindow::present() {
     const int columns = saturation_view_ ? 4 : 3;
-    if (results_->columnCount() != columns || results_->rowCount() != RESULT_ROWS) {
+    const int rows    = derivatives_view_ ? DERIVATIVE_ROWS : RESULT_ROWS;
+    if (results_->columnCount() != columns || results_->rowCount() != rows) {
         rebuild_table();
     }
     refill();
@@ -102,6 +103,10 @@ void MainWindow::present() {
 }
 
 void MainWindow::rebuild_table() {
+    if (derivatives_view_) {
+        rebuild_derivatives();
+        return;
+    }
     const bool pair = saturation_view_;
     results_->clear();
     results_->setColumnCount(pair ? 4 : 3);
@@ -160,6 +165,10 @@ void MainWindow::rebuild_table() {
 }
 
 void MainWindow::refill() {
+    if (derivatives_view_) {
+        refill_derivatives();
+        return;
+    }
     const undine::State& primary   = saturation_view_ ? saturation_.liquid : state_;
     const undine::State& secondary = saturation_.vapor;
     for (int row = 0; row < RESULT_ROWS; ++row) {

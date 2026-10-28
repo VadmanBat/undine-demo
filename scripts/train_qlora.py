@@ -323,7 +323,7 @@ def main():
     pairs, longest = build_pairs(tokenizer, tools, rows)
     print(f"traces {len(rows)} pairs {len(pairs)} longest {longest}", flush=True)
     print(
-        "tf32 sdpa empty_cache_steps 20 alloc " + os.environ.get("PYTORCH_CUDA_ALLOC_CONF", ""),
+        "tf32 sdpa alloc " + os.environ.get("PYTORCH_CUDA_ALLOC_CONF", ""),
         flush=True,
     )
     preview = ADAPTER.parent / "train-preview.txt"
@@ -386,7 +386,10 @@ def main():
         save_steps=SEGMENT,
         disable_tqdm=True,
         save_total_limit=16,
-        torch_empty_cache_steps=20,
+        # A process resumed on a multiple of this interval cleared the CUDA
+        # cache on its first step and then ran the whole segment several times
+        # slower. The process exits every SEGMENT steps, which releases the
+        # allocator without that clear.
         optim="paged_adamw_8bit",
         gradient_checkpointing=False,
         report_to="none",
@@ -413,7 +416,9 @@ def main():
     result = trainer.train(resume_from_checkpoint=resume)
     if stamp.interval_exit:
         print(f"interval exit step {int(trainer.state.global_step)}", flush=True)
-        return
+        # The checkpoint is already on disk. Skipping destructors avoids a CUDA
+        # teardown that keeps the process, and the GPU, up for the next cycle.
+        os._exit(0)
     print(f"train_loss {result.training_loss}", flush=True)
     ADAPTER.mkdir(parents=True, exist_ok=True)
     model.save_pretrained(ADAPTER)
