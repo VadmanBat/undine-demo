@@ -13,24 +13,41 @@ struct Line {
     const char* name;
     const char* tip;
     const char* unit;
-    double undine::Derivatives::* field;
 };
 
 constexpr Line LINES[] = {
-    {"(∂ρ/∂p)_h", "Производная плотности по давлению при постоянной энтальпии", "кг/(м³·Па)",
-     &undine::Derivatives::drho_dp_h},
-    {"(∂ρ/∂h)_p", "Производная плотности по энтальпии при постоянном давлении", "кг/(м³·(Дж/кг))",
-     &undine::Derivatives::drho_dh_p},
-    {"(∂v/∂h)_p", "Производная удельного объёма по энтальпии при постоянном давлении", "м³/Дж",
-     &undine::Derivatives::dv_dh_p},
-    {"(∂T/∂p)_h", "Производная температуры по давлению при постоянной энтальпии", "К/Па",
-     &undine::Derivatives::dT_dp_h},
-    {"(∂T/∂h)_p", "Производная температуры по энтальпии при постоянном давлении", "К/(Дж/кг)",
-     &undine::Derivatives::dT_dh_p},
-    {"(∂s/∂p)_h", "Производная энтропии по давлению при постоянной энтальпии", "Дж/(кг·К·Па)",
-     &undine::Derivatives::ds_dp_h},
-    {"(∂s/∂h)_p", "Производная энтропии по энтальпии при постоянном давлении", "1/К", &undine::Derivatives::ds_dh_p},
+    {"(∂ρ/∂p)_h", "Производная плотности по давлению при постоянной энтальпии", "кг/(м³·Па)"},
+    {"(∂ρ/∂h)_p", "Производная плотности по энтальпии при постоянном давлении", "кг/(м³·(Дж/кг))"},
+    {"(∂v/∂p)_h", "Производная удельного объёма по давлению при постоянной энтальпии", "м³/(кг·Па)"},
+    {"(∂v/∂h)_p", "Производная удельного объёма по энтальпии при постоянном давлении", "м³/Дж"},
+    {"(∂T/∂p)_h", "Производная температуры по давлению при постоянной энтальпии", "К/Па"},
+    {"(∂T/∂h)_p", "Производная температуры по энтальпии при постоянном давлении", "К/(Дж/кг)"},
+    {"(∂s/∂p)_h", "Производная энтропии по давлению при постоянной энтальпии", "Дж/(кг·К·Па)"},
+    {"(∂s/∂h)_p", "Производная энтропии по энтальпии при постоянном давлении", "1/К"},
 };
+
+double value_of(const undine::Derivatives& value, int row) {
+    switch (row) {
+        case 0:
+            return value.drho_dp_h;
+        case 1:
+            return value.drho_dh_p;
+        case 2:
+            return value.dv_dp_h();
+        case 3:
+            return value.dv_dh_p();
+        case 4:
+            return value.dT_dp_h;
+        case 5:
+            return value.dT_dh_p;
+        case 6:
+            return value.ds_dp_h();
+        case 7:
+            return value.ds_dh_p();
+        default:
+            return 0;
+    }
+}
 
 QString format_derivative(double value) {
     if (!std::isfinite(value)) {
@@ -44,18 +61,27 @@ QString format_derivative(double value) {
     return text;
 }
 
-QString line_tip(const Line& line) {
-    return QString::fromUtf8(line.tip) + QStringLiteral(". Независимые переменные — давление и энтальпия.");
-}
-
-void put_text(QTableWidget* table, int row, int column, const QString& text, const QString& tip = {}) {
+void put_text(QTableWidget* table, int row, int column, const QString& text, const QString& tip) {
     auto* item = window::text_item(text);
     item->setTextAlignment(Qt::AlignRight | Qt::AlignVCenter);
-    if (!tip.isEmpty()) {
-        item->setToolTip(tip);
-    }
+    item->setToolTip(tip);
     table->setItem(row, column, item);
 }
+}
+
+void MainWindow::place_derivative_labels(int first_row) {
+    const int unit_column = results_->columnCount() - 1;
+    for (int row = 0; row < DERIVATIVE_ROWS; ++row) {
+        const QString tip = QString::fromUtf8(LINES[row].tip);
+        auto* name        = window::text_item(QString::fromUtf8(LINES[row].name));
+        name->setTextAlignment(Qt::AlignLeft | Qt::AlignVCenter);
+        name->setToolTip(tip);
+        results_->setItem(first_row + row, 0, name);
+        auto* unit = window::text_item(QString::fromUtf8(LINES[row].unit));
+        unit->setTextAlignment(Qt::AlignLeft | Qt::AlignVCenter);
+        unit->setToolTip(tip);
+        results_->setItem(first_row + row, unit_column, unit);
+    }
 }
 
 void MainWindow::rebuild_derivatives() {
@@ -84,29 +110,18 @@ void MainWindow::rebuild_derivatives() {
         header->setSectionResizeMode(2, QHeaderView::Fixed);
     }
     results_->setColumnWidth(unit_column, 196);
-    for (int row = 0; row < DERIVATIVE_ROWS; ++row) {
-        const QString tip = line_tip(LINES[row]);
-        auto* name        = window::text_item(QString::fromUtf8(LINES[row].name));
-        name->setTextAlignment(Qt::AlignLeft | Qt::AlignVCenter);
-        name->setToolTip(tip);
-        results_->setItem(row, 0, name);
-        auto* unit = window::text_item(QString::fromUtf8(LINES[row].unit));
-        unit->setTextAlignment(Qt::AlignLeft | Qt::AlignVCenter);
-        unit->setToolTip(tip);
-        results_->setItem(row, unit_column, unit);
-    }
+    place_derivative_labels(0);
 }
 
-void MainWindow::refill_derivatives() {
+void MainWindow::refill_derivatives(int first_row) {
     const undine::Derivatives primary = undine::if97::derivativesAt(saturation_view_ ? saturation_.liquid : state_);
     const undine::Derivatives secondary =
         saturation_view_ ? undine::if97::derivativesAt(saturation_.vapor) : undine::Derivatives{};
     for (int row = 0; row < DERIVATIVE_ROWS; ++row) {
-        const Line& line  = LINES[row];
-        const QString tip = line_tip(line);
-        put_text(results_, row, 1, format_derivative(primary.*line.field), tip);
+        const QString tip = QString::fromUtf8(LINES[row].tip);
+        put_text(results_, first_row + row, 1, format_derivative(value_of(primary, row)), tip);
         if (saturation_view_) {
-            put_text(results_, row, 2, format_derivative(secondary.*line.field), tip);
+            put_text(results_, first_row + row, 2, format_derivative(value_of(secondary, row)), tip);
         }
     }
 }

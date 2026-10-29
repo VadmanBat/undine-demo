@@ -20,6 +20,9 @@ enum class Quantity : std::uint8_t {
     Conductivity,
     Tension,
     Quality,
+    Expansivity,
+    Compressibility,
+    JouleThomson,
     Plain,
 };
 
@@ -81,6 +84,19 @@ inline void options(Quantity quantity, const Option*& data, int& count) noexcept
         {"доля", 1.0, 4, 0.05},
         {"%", 100.0, 2, 1.0},
     };
+    static constexpr Option EXPANSION[] = {
+        {"1/К", 1.0, 7, 1.0e-5},
+    };
+    static constexpr Option COMPRESSIBILITY[] = {
+        {"1/МПа", 1.0e6, 6, 1.0e-5},
+        {"1/ГПа", 1.0e9, 4, 0.001},
+        {"1/Па", 1.0, 12, 1.0e-11},
+    };
+    static constexpr Option JOULE[] = {
+        {"К/МПа", 1.0e6, 4, 0.01},
+        {"К/бар", 1.0e5, 4, 0.01},
+        {"К/Па", 1.0, 9, 1.0e-8},
+    };
     data  = nullptr;
     count = 0;
     switch (quantity) {
@@ -129,6 +145,18 @@ inline void options(Quantity quantity, const Option*& data, int& count) noexcept
         case Quantity::Quality:
             data  = QUALITY;
             count = 2;
+            return;
+        case Quantity::Expansivity:
+            data  = EXPANSION;
+            count = 1;
+            return;
+        case Quantity::Compressibility:
+            data  = COMPRESSIBILITY;
+            count = 3;
+            return;
+        case Quantity::JouleThomson:
+            data  = JOULE;
+            count = 3;
             return;
         case Quantity::Plain:
             return;
@@ -215,6 +243,9 @@ inline void limits(Quantity quantity, double& si_min, double& si_max) noexcept {
             si_max = 2e4;
             return;
         case Quantity::Quality:
+        case Quantity::Expansivity:
+        case Quantity::Compressibility:
+        case Quantity::JouleThomson:
             return;
         case Quantity::Density:
         case Quantity::Volume:

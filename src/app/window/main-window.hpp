@@ -6,39 +6,56 @@
 #include "undine/state.hpp"
 
 #include <array>
+#include <cstdint>
 #include <QMainWindow>
 
 class ExplainPanel;
+class QButtonGroup;
 class QComboBox;
 class QDoubleSpinBox;
 class QLabel;
-class QPushButton;
 class QTabBar;
 class QTableWidget;
 class QStackedWidget;
 class QWidget;
 class VesselView;
 
+// The first sheet lists every property in the same order. The others follow the usual
+// split for water and steam: state, thermal, caloric, transport, and the (p, h) derivatives.
+enum class TableView : std::uint8_t { All, State, Thermal, Caloric, Transport, Derivatives };
+
 class MainWindow : public QMainWindow {
     Q_OBJECT
 
-    static constexpr int RESULT_ROWS     = 17;
-    static constexpr int DERIVATIVE_ROWS = 7;
+    static constexpr int UNIT_SLOTS      = 24;
+    static constexpr int DERIVATIVE_ROWS = 8;
+    static constexpr int INPUT_COUNT     = static_cast<int>(QueryMode::Assistant);
+
+    // One copy of the typed values per property tab. The spins show the active copy.
+    struct TabInput {
+        double pressure    = 0.1e6;
+        double temperature = 298.15;
+        double enthalpy    = 0;
+        double entropy     = 0;
+        double quality     = 0;
+    };
 
     QueryMode mode_        = QueryMode::PressureTemperature;
     bool saturation_view_  = false;
-    bool derivatives_view_ = false;
+    TableView table_view_  = TableView::All;
+    TableView built_view_  = TableView::Derivatives;
     double pressure_pa_    = 0.1e6;
     double temperature_k_  = 298.15;
     double enthalpy_j_     = 0;
     double entropy_j_      = 0;
     double vapor_fraction_ = 0;
-    int pressure_unit_     = 0;
-    int temperature_unit_  = 0;
-    int enthalpy_unit_     = 0;
-    int entropy_unit_      = 0;
-    int quality_unit_      = 0;
-    std::array<int, RESULT_ROWS> shown_unit_{};
+    std::array<TabInput, INPUT_COUNT> inputs_{};
+    int pressure_unit_    = 0;
+    int temperature_unit_ = 0;
+    int enthalpy_unit_    = 0;
+    int entropy_unit_     = 0;
+    int quality_unit_     = 0;
+    std::array<int, UNIT_SLOTS> shown_unit_{};
     undine::State state_{};
     undine::Saturation saturation_{};
 
@@ -64,8 +81,7 @@ class MainWindow : public QMainWindow {
     QComboBox* quality_units_     = nullptr;
     VesselView* vessel_           = nullptr;
     QTableWidget* results_        = nullptr;
-    QPushButton* derivatives_     = nullptr;
-    QLabel* derivatives_note_     = nullptr;
+    QButtonGroup* views_          = nullptr;
     QWidget* regions_page_        = nullptr;
     QTableWidget* regions_        = nullptr;
     int regions_tab_              = -1;
@@ -79,11 +95,15 @@ class MainWindow : public QMainWindow {
     void present();
     void rebuild_table();
     void refill();
+    void place_derivative_labels(int first_row);
     void rebuild_derivatives();
-    void refill_derivatives();
+    void refill_derivatives(int first_row);
     void mark_regions();
     void show_margins();
     void tune_spin(QDoubleSpinBox* spin, units::Quantity quantity, int unit, double si);
+    void hold_quality(bool critical);
+    void store_tab();
+    void load_tab();
     [[nodiscard]] bool check_formulas();
 
 public:

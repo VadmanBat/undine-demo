@@ -3,6 +3,7 @@
 
 #include <QAbstractItemView>
 #include <QComboBox>
+#include <QWheelEvent>
 
 namespace window {
 // The list opens under the field. The chosen row does not slide it.
@@ -19,5 +20,7 @@ protected:
         }
         popup->move(mapToGlobal(QPoint(0, height())));
     }
+
+    void wheelEvent(QWheelEvent* event) override { event->ignore(); }
 };
 }

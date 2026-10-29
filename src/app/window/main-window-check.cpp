@@ -4,6 +4,7 @@
 #include "ai/tools/water-tools.hpp"
 #include "app/table/table-copy.hpp"
 #include "app/window/main-window.hpp"
+#include "undine/constants.hpp"
 #include "undine/derivatives.hpp"
 #include "undine/if97.hpp"
 #include "vessel/view/vessel-view.hpp"
@@ -11,6 +12,8 @@
 #include <algorithm>
 #include <cmath>
 #include <iostream>
+#include <QAbstractButton>
+#include <QButtonGroup>
 #include <QClipboard>
 #include <QComboBox>
 #include <QDoubleSpinBox>
@@ -19,10 +22,10 @@
 #include <QJsonDocument>
 #include <QLabel>
 #include <QLineEdit>
-#include <QPushButton>
 #include <QSignalBlocker>
 #include <QTabBar>
 #include <QTableWidget>
+#include <QWheelEvent>
 
 namespace {
 QString cell_text(const QTableWidget* table, int row, int column) {
@@ -75,15 +78,19 @@ bool MainWindow::selfCheck() {
         std::cout << "phase " << cell_text(results_, 0, 1).toStdString() << "\n";
         return false;
     }
-    const int density_row          = row_named(results_, QStringLiteral("Плотность"));
-    bool parsed                    = false;
-    const double density           = cell_number(results_, density_row, 1, parsed);
-    const QString density_text     = cell_text(results_, density_row, 1);
-    const int pressure_row         = row_named(results_, QStringLiteral("Давление"));
-    const int enthalpy_row         = row_named(results_, QStringLiteral("Энтальпия"));
-    const QString pressure_text    = cell_text(results_, pressure_row, 1);
+    if (table_view_ != TableView::All || !views_->button(static_cast<int>(TableView::All))->isChecked()) {
+        std::cout << "default sheet\n";
+        return false;
+    }
+    const auto show_view        = [this](TableView view) { views_->button(static_cast<int>(view))->setChecked(true); };
+    const int pressure_row      = row_named(results_, QStringLiteral("Давление"));
+    const QString pressure_text = cell_text(results_, pressure_row, 1);
     const QString temperature_text = cell_text(results_, row_named(results_, QStringLiteral("Температура")), 1);
-    const QString enthalpy_text    = cell_text(results_, enthalpy_row, 1);
+    show_view(TableView::Thermal);
+    const int density_row      = row_named(results_, QStringLiteral("Плотность"));
+    bool parsed                = false;
+    const double density       = cell_number(results_, density_row, 1, parsed);
+    const QString density_text = cell_text(results_, density_row, 1);
     if (!temperature_margin_->text().contains(QStringLiteral("недогрев")) ||
         !pressure_margin_->text().contains(QStringLiteral("выше")) ||
         !pressure_margin_->text().contains(QStringLiteral("нас"))) {
@@ -91,13 +98,18 @@ bool MainWindow::selfCheck() {
                   << pressure_margin_->text().toStdString() << "\n";
         return false;
     }
+    show_view(TableView::Caloric);
+    const int enthalpy_row      = row_named(results_, QStringLiteral("Энтальпия"));
+    const QString enthalpy_text = cell_text(results_, enthalpy_row, 1);
     if (!parsed || density < 900.0 || density > 1100.0 || density_text.contains(QLatin1Char('.')) ||
         fraction_digits(density_text) != 3 || fraction_digits(pressure_text) != 5 ||
-        fraction_digits(temperature_text) != 2 || fraction_digits(enthalpy_text) != 1) {
+        fraction_digits(temperature_text) != 2 || fraction_digits(enthalpy_text) != 1 ||
+        row_named(results_, QStringLiteral("Плотность")) >= 0) {
         std::cout << "density " << density_text.toStdString() << " p " << pressure_text.toStdString() << " T "
                   << temperature_text.toStdString() << " h " << enthalpy_text.toStdString() << "\n";
         return false;
     }
+    show_view(TableView::Thermal);
     results_->clearSelection();
     results_->item(density_row, 1)->setSelected(true);
     window::copy_selection(results_);
@@ -115,6 +127,7 @@ bool MainWindow::selfCheck() {
         return false;
     }
     results_->clearSelection();
+    show_view(TableView::State);
 
     vessel_->resize(360, 320);
     QImage image(vessel_->size(), QImage::Format_RGB32);
@@ -137,8 +150,17 @@ bool MainWindow::selfCheck() {
     tabs_->setCurrentIndex(regions_tab_);
     const QRect regions_rect = tabs_->tabRect(regions_tab_);
     const QColor active(QStringLiteral("#345848"));
+    bool range_ellipsis = false;
+    for (int row = 0; row < regions_->rowCount() && !range_ellipsis; ++row) {
+        for (int column = 0; column < regions_->columnCount(); ++column) {
+            if (cell_text(regions_, row, column).contains(QStringLiteral("…"))) {
+                range_ellipsis = true;
+            }
+        }
+    }
     if (regions_tab_ != tabs_->count() - 1 || tabs_->tabText(regions_tab_) != QStringLiteral("Области") ||
         tabs_->tabText(0) != QStringLiteral("P, T") || regions_->rowCount() != 5 || regions_->columnCount() != 5 ||
+        range_ellipsis || !cell_text(regions_, 0, 2).contains(QStringLiteral("от 0 до 350")) ||
         cell_text(regions_, 0, 1) != QStringLiteral("Жидкая вода") ||
         regions_->item(0, 1)->textAlignment() != Qt::AlignCenter ||
         regions_->item(0, 3)->textAlignment() != Qt::AlignCenter ||
@@ -248,41 +270,167 @@ bool MainWindow::selfCheck() {
         return false;
     }
 
+    tabs_->setCurrentIndex(static_cast<int>(QueryMode::PressureTemperature));
     QGuiApplication::processEvents();
     QImage tabs_image(tabs_->size(), QImage::Format_ARGB32_Premultiplied);
     tabs_image.fill(Qt::transparent);
     tabs_->render(&tabs_image);
-    const auto cap_pixels = [this, &tabs_image](int index) {
+    const auto tab_color = [this, &tabs_image](int index) {
         const QRect bounds = tabs_->tabRect(index);
-        int count          = 0;
-        const int y0       = std::clamp(bounds.top() + 1, 0, tabs_image.height() - 1);
-        const int y1       = std::clamp(bounds.top() + 3, 0, tabs_image.height() - 1);
-        const int x0       = std::clamp(bounds.left() + 8, 0, tabs_image.width() - 1);
-        const int x1       = std::clamp(bounds.right() - 8, 0, tabs_image.width() - 1);
-        for (int y = y0; y <= y1; ++y) {
-            for (int x = x0; x <= x1; ++x) {
-                const QColor color = tabs_image.pixelColor(x, y);
-                if (std::abs(color.red() - 94) <= 20 && std::abs(color.green() - 194) <= 20 &&
-                    std::abs(color.blue() - 183) <= 20) {
-                    ++count;
-                }
-            }
-        }
-        return count;
+        const int x        = std::clamp(bounds.left() + 8, 0, tabs_image.width() - 1);
+        const int y        = std::clamp(bounds.bottom() - 4, 0, tabs_image.height() - 1);
+        return tabs_image.pixelColor(x, y);
     };
-    const int plain_cap              = cap_pixels(static_cast<int>(QueryMode::PressureTemperature));
+    const auto teal = [](const QColor& color) {
+        return color.green() > 70 && color.green() > color.red() + 30 && color.green() + 10 >= color.blue();
+    };
+    const auto blue = [](const QColor& color) {
+        return color.blue() > 70 && color.blue() > color.green() + 20 && color.blue() > color.red() + 40;
+    };
+    const auto violet = [](const QColor& color) {
+        return color.blue() > color.green() + 25 && color.red() > color.green() + 10 && color.red() + 20 < color.blue();
+    };
+    const QueryMode state_tabs[]     = {QueryMode::PressureTemperature, QueryMode::PressureEnthalpy,
+                                        QueryMode::PressureEntropy, QueryMode::EnthalpyEntropy};
     const QueryMode saturated_tabs[] = {QueryMode::PressureQuality, QueryMode::TemperatureQuality,
                                         QueryMode::SaturationPressure, QueryMode::SaturationTemperature};
-    bool saturated_marked            = plain_cap == 0;
+    const auto gap_width             = [this, &tabs_image](int index, const auto& fill) {
+        const QRect bounds = tabs_->tabRect(index);
+        const int y        = std::clamp(bounds.center().y(), 0, tabs_image.height() - 1);
+        int width          = 0;
+        for (int x = bounds.right(); x >= bounds.left() && width < 12; --x) {
+            if (fill(tabs_image.pixelColor(std::clamp(x, 0, tabs_image.width() - 1), y))) {
+                break;
+            }
+            ++width;
+        }
+        return width;
+    };
+    bool state_marked = true;
+    for (const QueryMode mode : state_tabs) {
+        if (!blue(tab_color(static_cast<int>(mode)))) {
+            state_marked = false;
+        }
+    }
+    bool saturated_marked = true;
     for (const QueryMode mode : saturated_tabs) {
-        if (cap_pixels(static_cast<int>(mode)) < 30) {
+        if (!teal(tab_color(static_cast<int>(mode)))) {
             saturated_marked = false;
         }
     }
-    if (!saturated_marked || tabs_->tabData(static_cast<int>(QueryMode::PressureTemperature)).toInt() == 1 ||
+    const int state_gap = gap_width(static_cast<int>(QueryMode::PressureEnthalpy), blue);
+    const int sat_gap   = gap_width(static_cast<int>(QueryMode::PressureQuality), teal);
+    if (state_gap != sat_gap || state_gap < 3 || state_gap > 5) {
+        state_marked = false;
+    }
+    int assistant_tab = -1;
+    for (int index = 0; index < tabs_->count(); ++index) {
+        if (tabs_->tabText(index) == QStringLiteral("ИИ")) {
+            assistant_tab = index;
+        }
+    }
+    const bool assistant_marked =
+        assistant_tab < 0 || (violet(tab_color(assistant_tab)) && !teal(tab_color(assistant_tab)));
+    if (!state_marked || !saturated_marked || !assistant_marked ||
+        tabs_->tabData(static_cast<int>(QueryMode::PressureTemperature)).toInt() == 1 ||
         tabs_->tabData(static_cast<int>(QueryMode::SaturationPressure)).toInt() != 1) {
-        std::cout << "saturation tabs " << plain_cap << " " << cap_pixels(static_cast<int>(QueryMode::PressureQuality))
-                  << " " << cap_pixels(static_cast<int>(QueryMode::SaturationPressure)) << "\n";
+        const QColor plain = tab_color(static_cast<int>(QueryMode::PressureTemperature));
+        const QColor sat   = tab_color(static_cast<int>(QueryMode::SaturationPressure));
+        const QColor ai    = assistant_tab < 0 ? QColor() : tab_color(assistant_tab);
+        std::cout << "tab colors " << plain.name().toStdString() << " " << sat.name().toStdString() << " "
+                  << ai.name().toStdString() << "\n";
+        return false;
+    }
+
+    pressure_->setValue(0.1);
+    temperature_->setValue(25.0);
+    show_view(TableView::Thermal);
+    bool beta_ok              = false;
+    bool kappa_t_ok           = false;
+    bool kappa_s_ok           = false;
+    const int expansivity_row = row_named(results_, QStringLiteral("Объёмное расширение"));
+    const double beta         = cell_number(results_, expansivity_row, 1, beta_ok);
+    const double kappa_t =
+        cell_number(results_, row_named(results_, QStringLiteral("Изотермическая сжимаемость")), 1, kappa_t_ok);
+    const double kappa_s =
+        cell_number(results_, row_named(results_, QStringLiteral("Изоэнтропийная сжимаемость")), 1, kappa_s_ok);
+    if (!beta_ok || beta < 1.0e-4 || beta > 5.0e-4 || !kappa_t_ok || kappa_t < 2.0e-4 || kappa_t > 8.0e-4 ||
+        !kappa_s_ok || !(kappa_s > 0.0) || row_named(results_, QStringLiteral("Энтальпия")) >= 0 ||
+        results_->cellWidget(expansivity_row, 2) != nullptr ||
+        cell_text(results_, expansivity_row, 2) != QStringLiteral("1/К")) {
+        std::cout << "thermal "
+                  << cell_text(results_, row_named(results_, QStringLiteral("Объёмное расширение")), 1).toStdString()
+                  << "\n";
+        return false;
+    }
+    show_view(TableView::Caloric);
+    bool gamma_ok      = false;
+    bool throttle_ok   = false;
+    const double gamma = cell_number(results_, row_named(results_, QStringLiteral("Показатель адиабаты")), 1, gamma_ok);
+    const double throttle =
+        cell_number(results_, row_named(results_, QStringLiteral("Коэффициент Джоуля–Томсона")), 1, throttle_ok);
+    if (!gamma_ok || gamma < 1.0 || gamma > 1.2 || !throttle_ok || !(throttle < 0.0) || throttle < -2.0 ||
+        row_named(results_, QStringLiteral("Вязкость")) >= 0) {
+        std::cout
+            << "caloric "
+            << cell_text(results_, row_named(results_, QStringLiteral("Показатель адиабаты")), 1).toStdString() << " / "
+            << cell_text(results_, row_named(results_, QStringLiteral("Коэффициент Джоуля–Томсона")), 1).toStdString()
+            << "\n";
+        return false;
+    }
+    show_view(TableView::Transport);
+    if (results_->rowCount() != 3 || row_named(results_, QStringLiteral("Вязкость")) < 0 ||
+        row_named(results_, QStringLiteral("Энтальпия")) >= 0) {
+        std::cout << "transport rows " << results_->rowCount() << "\n";
+        return false;
+    }
+    show_view(TableView::All);
+    const int all_phase     = row_named(results_, QStringLiteral("Фаза"));
+    const int all_density   = row_named(results_, QStringLiteral("Плотность"));
+    const int all_enthalpy  = row_named(results_, QStringLiteral("Энтальпия"));
+    const int all_viscosity = row_named(results_, QStringLiteral("Вязкость"));
+    const int all_prandtl   = row_named(results_, QStringLiteral("Число Прандтля"));
+    const int all_slope     = row_named(results_, QStringLiteral("(∂ρ/∂p)_h"));
+    const int all_heat      = row_named(results_, QStringLiteral("(∂T/∂h)_p"));
+    if (views_->buttons().isEmpty() || views_->buttons().first()->text() != QStringLiteral("Все") ||
+        results_->horizontalHeaderItem(0)->text() != QStringLiteral("Свойство") || all_phase != 0 ||
+        !(all_phase < all_density && all_density < all_enthalpy && all_enthalpy < all_viscosity &&
+          all_viscosity < all_prandtl && all_prandtl + 1 == all_slope && all_slope < all_heat) ||
+        all_heat != results_->rowCount() - 3 || results_->rowCount() != 30 ||
+        row_named(results_, QStringLiteral("Термические")) >= 0) {
+        std::cout << "all rows " << results_->rowCount() << " slope " << all_slope << "\n";
+        return false;
+    }
+    QGuiApplication::processEvents();
+    QImage sheet(results_->viewport()->size(), QImage::Format_ARGB32_Premultiplied);
+    sheet.fill(Qt::black);
+    results_->viewport()->render(&sheet);
+    const QColor rule(QStringLiteral("#8ea0b5"));
+    const auto rule_hits = [&sheet, &rule](const QRect& cell) {
+        int hits    = 0;
+        const int x = std::clamp(cell.left() + 6, 0, sheet.width() - 1);
+        for (int y = cell.bottom() - 1; y <= cell.bottom() + 1; ++y) {
+            if (y < 0 || y >= sheet.height()) {
+                continue;
+            }
+            const QColor pixel = sheet.pixelColor(x, y);
+            if (std::abs(pixel.red() - rule.red()) <= 8 && std::abs(pixel.green() - rule.green()) <= 8 &&
+                std::abs(pixel.blue() - rule.blue()) <= 8) {
+                ++hits;
+            }
+        }
+        return hits;
+    };
+    const QRect tension = results_->visualRect(
+        results_->model()->index(row_named(results_, QStringLiteral("Поверхностное натяжение")), 0));
+    const QRect phase = results_->visualRect(results_->model()->index(all_phase, 0));
+    const QRect speed =
+        results_->visualRect(results_->model()->index(row_named(results_, QStringLiteral("Скорость звука")), 0));
+    if (rule_hits(tension) < 2 || rule_hits(speed) < 2 || rule_hits(phase) != 0) {
+        const QColor sample = sheet.pixelColor(std::clamp(tension.left() + 6, 0, sheet.width() - 1),
+                                               std::clamp(tension.bottom(), 0, sheet.height() - 1));
+        std::cout << "group line " << rule_hits(tension) << " " << rule_hits(speed) << " " << rule_hits(phase) << " px "
+                  << sample.red() << "," << sample.green() << "," << sample.blue() << "\n";
         return false;
     }
 
@@ -290,21 +438,18 @@ bool MainWindow::selfCheck() {
         const double scale = std::max(std::abs(expected), 1.0e-12);
         return std::abs(shown - expected) <= 1.0e-4 * scale;
     };
-    tabs_->setCurrentIndex(static_cast<int>(QueryMode::PressureTemperature));
-    pressure_->setValue(0.1);
-    temperature_->setValue(25.0);
-    derivatives_->setChecked(true);
-    QGuiApplication::processEvents();
+    show_view(TableView::Derivatives);
     const int slope_row                = row_named(results_, QStringLiteral("(∂T/∂h)_p"));
+    const int volume_row               = row_named(results_, QStringLiteral("(∂v/∂p)_h"));
     bool slope_ok                      = false;
     const double slope                 = cell_number(results_, slope_row, 1, slope_ok);
     const undine::Derivatives expected = undine::if97::derivativesAt(state_);
     const QString slope_text           = cell_text(results_, slope_row, 1);
-    if (!derivatives_view_ || !derivatives_note_->isVisible() || results_->rowCount() != DERIVATIVE_ROWS ||
+    if (table_view_ != TableView::Derivatives || results_->rowCount() != DERIVATIVE_ROWS ||
         results_->columnCount() != 3 || results_->horizontalHeaderItem(0)->text() != QStringLiteral("Производная") ||
-        cell_text(results_, 0, 2) != QStringLiteral("кг/(м³·Па)") || !slope_ok ||
+        cell_text(results_, 0, 2) != QStringLiteral("кг/(м³·Па)") || volume_row < 0 || !slope_ok ||
         slope_text.contains(QLatin1Char('.')) || !close_enough(slope, expected.dT_dh_p) ||
-        !std::isfinite(expected.drho_dp_h)) {
+        !std::isfinite(expected.dv_dp_h())) {
         std::cout << "derivatives " << slope_text.toStdString() << " rows " << results_->rowCount() << "\n";
         return false;
     }
@@ -336,11 +481,212 @@ bool MainWindow::selfCheck() {
         return false;
     }
 
-    derivatives_->setChecked(false);
-    if (derivatives_view_ || derivatives_note_->isVisible() || row_named(results_, QStringLiteral("Плотность")) < 0 ||
+    show_view(TableView::State);
+    if (table_view_ != TableView::State || row_named(results_, QStringLiteral("Плотность")) >= 0 ||
         results_->horizontalHeaderItem(0)->text() != QStringLiteral("Свойство") ||
         cell_text(results_, 0, 1) != QStringLiteral("Жидкость") || cell_text(results_, 0, 2) != QStringLiteral("Пар")) {
-        std::cout << "derivatives back " << cell_text(results_, 0, 1).toStdString() << "\n";
+        std::cout << "state back " << cell_text(results_, 0, 1).toStdString() << "\n";
+        return false;
+    }
+
+    tabs_->setCurrentIndex(static_cast<int>(QueryMode::PressureTemperature));
+    pressure_->setValue(3.5);
+    temperature_->setValue(40.0);
+    tabs_->setCurrentIndex(static_cast<int>(QueryMode::PressureEnthalpy));
+    if (std::abs(pressure_->value() - 0.1) > 1e-9) {
+        std::cout << "shared pressure " << pressure_->value() << "\n";
+        return false;
+    }
+    enthalpy_->setValue(500.0);
+    tabs_->setCurrentIndex(static_cast<int>(QueryMode::EnthalpyEntropy));
+    if (std::abs(enthalpy_->value() - seed.enthalpy / 1000.0) > 5e-4) {
+        std::cout << "shared enthalpy " << enthalpy_->value() << "\n";
+        return false;
+    }
+    entropy_->setValue(1.5);
+    tabs_->setCurrentIndex(static_cast<int>(QueryMode::PressureEntropy));
+    if (std::abs(entropy_->value() - seed.entropy / 1000.0) > 5e-6) {
+        std::cout << "shared entropy " << entropy_->value() << "\n";
+        return false;
+    }
+    tabs_->setCurrentIndex(static_cast<int>(QueryMode::PressureQuality));
+    quality_->setValue(0.25);
+    tabs_->setCurrentIndex(static_cast<int>(QueryMode::TemperatureQuality));
+    if (std::abs(temperature_->value() - 25.0) > 1e-9 || std::abs(quality_->value()) > 1e-9) {
+        std::cout << "shared quality T " << temperature_->value() << " x " << quality_->value() << "\n";
+        return false;
+    }
+    tabs_->setCurrentIndex(static_cast<int>(QueryMode::PressureTemperature));
+    if (std::abs(pressure_->value() - 3.5) > 1e-9 || std::abs(temperature_->value() - 40.0) > 1e-9) {
+        std::cout << "lost input p " << pressure_->value() << " T " << temperature_->value() << "\n";
+        return false;
+    }
+    tabs_->setCurrentIndex(static_cast<int>(QueryMode::EnthalpyEntropy));
+    if (std::abs(entropy_->value() - 1.5) > 1e-9) {
+        std::cout << "lost entropy " << entropy_->value() << "\n";
+        return false;
+    }
+    tabs_->setCurrentIndex(static_cast<int>(QueryMode::PressureQuality));
+    if (std::abs(quality_->value() - 0.25) > 1e-9) {
+        std::cout << "lost quality " << quality_->value() << "\n";
+        return false;
+    }
+
+    tabs_->setCurrentIndex(static_cast<int>(QueryMode::SaturationPressure));
+    const double pressure_cap = units::from_si(units::Quantity::Pressure, 0, undine::CRITICAL_PRESSURE);
+    pressure_->setValue(pressure_cap + 10.0);
+    if (!pressure_margin_->text().contains(QStringLiteral("критическая")) ||
+        !temperature_margin_->text().contains(QStringLiteral("критическая"))) {
+        std::cout << "critical pressure margin " << pressure_margin_->text().toStdString() << " / "
+                  << temperature_margin_->text().toStdString() << "\n";
+        return false;
+    }
+    tabs_->setCurrentIndex(static_cast<int>(QueryMode::SaturationTemperature));
+    const double temperature_cap = units::from_si(units::Quantity::Temperature, 0, undine::CRITICAL_TEMPERATURE);
+    temperature_->setValue(temperature_cap + 100.0);
+    tabs_->setCurrentIndex(static_cast<int>(QueryMode::PressureTemperature));
+    const bool saturation_open = pressure_->maximum() < 50.0;
+    tabs_->setCurrentIndex(static_cast<int>(QueryMode::SaturationPressure));
+    if (std::abs(pressure_->maximum() - pressure_cap) > 1e-6 || pressure_->value() > pressure_cap + 1e-6 ||
+        saturation_open) {
+        std::cout << "saturation pressure max " << pressure_->maximum() << " value " << pressure_->value() << "\n";
+        return false;
+    }
+    tabs_->setCurrentIndex(static_cast<int>(QueryMode::SaturationTemperature));
+    if (std::abs(temperature_->maximum() - temperature_cap) > 1e-4 || temperature_->value() > temperature_cap + 1e-4) {
+        std::cout << "saturation temperature max " << temperature_->maximum() << " value " << temperature_->value()
+                  << "\n";
+        return false;
+    }
+    if (!pressure_margin_->text().contains(QStringLiteral("критическая")) ||
+        !temperature_margin_->text().contains(QStringLiteral("критическая")) ||
+        pressure_margin_->text().contains(QStringLiteral("выше")) ||
+        temperature_margin_->text().contains(QStringLiteral("выше"))) {
+        std::cout << "critical temperature margin " << pressure_margin_->text().toStdString() << " / "
+                  << temperature_margin_->text().toStdString() << "\n";
+        return false;
+    }
+    show_view(TableView::All);
+    const auto broken = [this](const QString& name) {
+        const int row = row_named(results_, name);
+        return cell_text(results_, row, 1) != QStringLiteral("—") || cell_text(results_, row, 2) != QStringLiteral("—");
+    };
+    const int heat_row      = row_named(results_, QStringLiteral("Изохорная теплоёмкость"));
+    const int kept_enthalpy = row_named(results_, QStringLiteral("Энтальпия"));
+    if (broken(QStringLiteral("Изобарная теплоёмкость")) || broken(QStringLiteral("Объёмное расширение")) ||
+        broken(QStringLiteral("Изотермическая сжимаемость")) || broken(QStringLiteral("Показатель адиабаты")) ||
+        broken(QStringLiteral("Число Прандтля")) || broken(QStringLiteral("Коэффициент Джоуля–Томсона")) ||
+        cell_text(results_, heat_row, 1) == QStringLiteral("—") ||
+        cell_text(results_, kept_enthalpy, 1) == QStringLiteral("—")) {
+        std::cout << "critical cells "
+                  << cell_text(results_, row_named(results_, QStringLiteral("Изобарная теплоёмкость")), 1).toStdString()
+                  << " / "
+                  << cell_text(results_, row_named(results_, QStringLiteral("Объёмное расширение")), 1).toStdString()
+                  << "\n";
+        return false;
+    }
+    temperature_->setValue(temperature_cap - 0.05);
+    bool near_cp_ok   = false;
+    bool near_beta_ok = false;
+    const double near_cp =
+        cell_number(results_, row_named(results_, QStringLiteral("Изобарная теплоёмкость")), 1, near_cp_ok);
+    const double near_beta =
+        cell_number(results_, row_named(results_, QStringLiteral("Объёмное расширение")), 1, near_beta_ok);
+    if (!near_cp_ok || near_cp < 1000.0 || !near_beta_ok || near_beta < 1.0) {
+        std::cout << "near critical "
+                  << cell_text(results_, row_named(results_, QStringLiteral("Изобарная теплоёмкость")), 1).toStdString()
+                  << " / "
+                  << cell_text(results_, row_named(results_, QStringLiteral("Объёмное расширение")), 1).toStdString()
+                  << "\n";
+        return false;
+    }
+    pressure_units_->setCurrentIndex(2);
+    const int unit_before = pressure_units_->currentIndex();
+    QWheelEvent scroll_up(QPointF(4, 4), QPointF(4, 4), QPoint(), QPoint(0, 120), Qt::NoButton, Qt::NoModifier,
+                          Qt::NoScrollPhase, false);
+    QWheelEvent scroll_down(QPointF(4, 4), QPointF(4, 4), QPoint(), QPoint(0, -120), Qt::NoButton, Qt::NoModifier,
+                            Qt::NoScrollPhase, false);
+    QGuiApplication::sendEvent(pressure_units_, &scroll_up);
+    QGuiApplication::sendEvent(pressure_units_, &scroll_down);
+    const int unit_after = pressure_units_->currentIndex();
+    pressure_units_->setCurrentIndex(0);
+    if (unit_after != unit_before) {
+        std::cout << "wheel unit " << unit_after << "\n";
+        return false;
+    }
+
+    tabs_->setCurrentIndex(static_cast<int>(QueryMode::PressureQuality));
+    pressure_->setValue(pressure_cap + 10.0);
+    tabs_->setCurrentIndex(static_cast<int>(QueryMode::PressureTemperature));
+    const bool quality_pressure_open = pressure_->maximum() < 50.0;
+    tabs_->setCurrentIndex(static_cast<int>(QueryMode::PressureQuality));
+    if (std::abs(pressure_->maximum() - pressure_cap) > 1e-6 || pressure_->value() > pressure_cap + 1e-6 ||
+        quality_pressure_open || quality_->isEnabled() || quality_units_->isEnabled() ||
+        std::abs(quality_->value()) > 1e-9) {
+        std::cout << "quality pressure max " << pressure_->maximum() << " value " << pressure_->value() << " x "
+                  << quality_->value() << "\n";
+        return false;
+    }
+    pressure_->setValue(1.0);
+    if (!quality_->isEnabled() || !quality_units_->isEnabled() || std::abs(quality_->value() - 0.25) > 1e-9) {
+        std::cout << "quality restored " << quality_->value() << "\n";
+        return false;
+    }
+    pressure_->setValue(pressure_cap);
+    tabs_->setCurrentIndex(static_cast<int>(QueryMode::TemperatureQuality));
+    temperature_->setValue(temperature_cap + 100.0);
+    tabs_->setCurrentIndex(static_cast<int>(QueryMode::PressureTemperature));
+    const bool quality_temperature_open = temperature_->maximum() < 1000.0;
+    tabs_->setCurrentIndex(static_cast<int>(QueryMode::TemperatureQuality));
+    if (std::abs(temperature_->maximum() - temperature_cap) > 1e-4 || temperature_->value() > temperature_cap + 1e-4 ||
+        quality_temperature_open || quality_->isEnabled() || quality_units_->isEnabled() ||
+        std::abs(quality_->value()) > 1e-9 || !temperature_margin_->text().contains(QStringLiteral("критическая")) ||
+        !pressure_margin_->text().contains(QStringLiteral("критическая"))) {
+        std::cout << "quality temperature max " << temperature_->maximum() << " value " << temperature_->value()
+                  << " margin " << temperature_margin_->text().toStdString() << " / "
+                  << pressure_margin_->text().toStdString() << "\n";
+        return false;
+    }
+    hide();
+    QGuiApplication::processEvents();
+    const auto grab_vessel = [this] {
+        // The panel layout rewrites a plain resize when the temperature row opens.
+        const QSizePolicy policy = vessel_->sizePolicy();
+        const QSize minimum      = vessel_->minimumSize();
+        const QSize maximum      = vessel_->maximumSize();
+        vessel_->setFixedSize(360, 320);
+        QImage image(vessel_->size(), QImage::Format_RGB32);
+        image.fill(Qt::black);
+        vessel_->render(&image);
+        vessel_->setMinimumSize(minimum);
+        vessel_->setMaximumSize(maximum);
+        vessel_->setSizePolicy(policy);
+        return image;
+    };
+    const auto mismatch = [](const QImage& left, const QImage& right) {
+        if (left.size() != right.size()) {
+            return -1;
+        }
+        int count = 0;
+        for (int y = 0; y < left.height(); ++y) {
+            for (int x = 0; x < left.width(); ++x) {
+                if (left.pixel(x, y) != right.pixel(x, y)) {
+                    ++count;
+                }
+            }
+        }
+        return count;
+    };
+    tabs_->setCurrentIndex(static_cast<int>(QueryMode::SaturationPressure));
+    const QImage saturation_vessel = grab_vessel();
+    tabs_->setCurrentIndex(static_cast<int>(QueryMode::PressureQuality));
+    const QImage pressure_vessel = grab_vessel();
+    tabs_->setCurrentIndex(static_cast<int>(QueryMode::TemperatureQuality));
+    const QImage temperature_vessel = grab_vessel();
+    const int pressure_diff         = mismatch(saturation_vessel, pressure_vessel);
+    const int temperature_diff      = mismatch(saturation_vessel, temperature_vessel);
+    if (pressure_diff != 0 || temperature_diff != 0) {
+        std::cout << "critical vessel " << pressure_diff << " " << temperature_diff << "\n";
         return false;
     }
     return true;

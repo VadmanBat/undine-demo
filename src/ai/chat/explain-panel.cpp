@@ -23,17 +23,13 @@ ExplainPanel::ExplainPanel(QWidget* parent) : QWidget(parent) {
     layout->setContentsMargins(8, 8, 8, 8);
     layout->setSpacing(8);
 
-    auto* header = new QHBoxLayout();
-    header->setSpacing(8);
+    transcript_ = new ChatTranscript(this);
+    layout->addWidget(transcript_, 1);
+
     fresh_ = new QPushButton(QStringLiteral("Очистить"), this);
     fresh_->setObjectName(QStringLiteral("newChat"));
     fresh_->setCursor(Qt::PointingHandCursor);
-    header->addStretch(1);
-    header->addWidget(fresh_);
-    layout->addLayout(header);
-
-    transcript_ = new ChatTranscript(this);
-    layout->addWidget(transcript_, 1);
+    fresh_->setToolTip(QStringLiteral("Очистить диалог"));
 
     auto* composer = new QWidget(this);
     composer->setObjectName(QStringLiteral("composer"));
@@ -51,6 +47,7 @@ ExplainPanel::ExplainPanel(QWidget* parent) : QWidget(parent) {
     ask_->setToolTip(QStringLiteral("Отправить"));
     row->addWidget(question_, 1);
     row->addWidget(ask_, 0, Qt::AlignBottom);
+    layout->addWidget(fresh_, 0, Qt::AlignLeft);
     layout->addWidget(composer);
 
     state_ = new QLabel(this);

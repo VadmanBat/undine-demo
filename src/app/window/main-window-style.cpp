@@ -63,6 +63,10 @@ QFrame#fieldCard QDoubleSpinBox#paramSpin QLineEdit {
     selection-background-color: #2e4258;
     selection-color: #e7eef6;
 }
+QFrame#fieldCard QDoubleSpinBox#paramSpin:disabled,
+QFrame#fieldCard QDoubleSpinBox#paramSpin:disabled QLineEdit {
+    color: #8ea0b5;
+}
 QFrame#fieldCard QComboBox#paramUnit {
     background: #0c1016;
     color: #e7eef6;
@@ -72,6 +76,9 @@ QFrame#fieldCard QComboBox#paramUnit {
     font-family: "Segoe UI";
     font-size: 12px;
     min-height: 26px;
+}
+QFrame#fieldCard QComboBox#paramUnit:disabled {
+    color: #8ea0b5;
 }
 QFrame#fieldCard QComboBox#paramUnit::drop-down {
     border: none;
@@ -173,12 +180,20 @@ QPushButton {
 }
 QPushButton:hover { background: #2e4258; }
 QPushButton:disabled { color: #6d7d90; background: #1a2430; }
-QPushButton#derivativesBtn:checked {
-    background: #1a3348;
-    color: #8ec8f0;
-    border-color: #3d9eea;
+QPushButton#viewBtn {
+    background: #243447;
+    color: #8ea0b5;
+    border: 1px solid #3c5168;
+    border-radius: 4px;
+    padding: 6px 12px;
 }
-QPushButton#derivativesBtn:checked:hover { background: #21425e; }
+QPushButton#viewBtn:hover { color: #e7eef6; background: #2e4258; }
+QPushButton#viewBtn:checked {
+    background: #e7eef6;
+    color: #12181f;
+    border-color: #e7eef6;
+}
+QPushButton#viewBtn:checked:hover { background: #ffffff; color: #12181f; }
 QWidget#chatRoot { background: #12181f; border: none; }
 QScrollArea#chatScroll { border: none; background: #12181f; }
 QFrame#userBubble { background: #243447; border: none; border-radius: 18px; }

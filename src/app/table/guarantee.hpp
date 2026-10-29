@@ -123,6 +123,10 @@ struct Place {
             return band == Band::Critical || band == Band::Hot ? 0.06 : 0.01;
         case units::Quantity::Tension:
             return 0.005;
+        case units::Quantity::Expansivity:
+        case units::Quantity::Compressibility:
+        case units::Quantity::JouleThomson:
+            return band == Band::Critical || band == Band::Hot ? 0.05 : 0.01;
         case units::Quantity::Plain:
             return band == Band::Critical || band == Band::Hot ? 0.1 : 0.02;
         case units::Quantity::Temperature:

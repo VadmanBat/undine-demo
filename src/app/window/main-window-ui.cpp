@@ -9,19 +9,25 @@
 #include "vessel/view/vessel-view.hpp"
 
 #include <algorithm>
+#include <QAbstractButton>
 #include <QApplication>
+#include <QButtonGroup>
 #include <QComboBox>
 #include <QDoubleSpinBox>
 #include <QEvent>
+#include <QFontMetrics>
 #include <QFrame>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QLabel>
+#include <QMouseEvent>
 #include <QPainter>
 #include <QPaintEvent>
 #include <QPushButton>
 #include <QSizePolicy>
 #include <QStackedWidget>
+#include <QStyle>
+#include <QStyledItemDelegate>
 #include <QTabBar>
 #include <QTableWidget>
 #include <QTimer>
@@ -165,31 +171,131 @@ QWidget* make_row(QWidget* parent, const QString& symbol, const QString& tip, QD
     return row;
 }
 
+// tabData marks the family. The stylesheet margin-right is inside tabRect, so the fill
+// stops TAB_GAP short of the rect and the gap stays the same for every tab.
+constexpr int TAB_SATURATION = 1;
+constexpr int TAB_STATE      = 2;
+constexpr int TAB_ASSISTANT  = 3;
+constexpr int TAB_GAP        = 4;
+
+struct TabPaint {
+    const char* idle;
+    const char* hover;
+    const char* selected;
+    const char* idle_text;
+    const char* selected_text;
+};
+
+TabPaint tab_paint(int kind) {
+    switch (kind) {
+        case TAB_SATURATION:
+            return {"#1a4f48", "#24685f", "#2f7a70", "#d7f7f2", "#f4fffd"};
+        case TAB_STATE:
+            return {"#1a3d5c", "#245080", "#2f649e", "#d7eaf8", "#f4fbff"};
+        case TAB_ASSISTANT:
+            return {"#3d2c54", "#4e3870", "#62468a", "#f0e6fa", "#fbf7ff"};
+        default:
+            return {};
+    }
+}
+
+// Names such as (∂T/∂h)_p are stored with an underscore. The cell paints the letter as a subscript.
+class SubscriptDelegate : public QStyledItemDelegate {
+public:
+    using QStyledItemDelegate::QStyledItemDelegate;
+
+    void paint(QPainter* painter, const QStyleOptionViewItem& option, const QModelIndex& index) const override {
+        const QString text = index.data(Qt::DisplayRole).toString();
+        const int mark     = index.column() == 0 ? text.lastIndexOf(QLatin1Char('_')) : -1;
+        if (mark < 1 || mark + 1 >= text.size()) {
+            QStyledItemDelegate::paint(painter, option, index);
+            return;
+        }
+        QStyleOptionViewItem opt(option);
+        initStyleOption(&opt, index);
+        opt.text.clear();
+        opt.features &= ~QStyleOptionViewItem::HasDisplay;
+        const QWidget* widget = opt.widget;
+        QStyle* style         = widget != nullptr ? widget->style() : QApplication::style();
+        style->drawControl(QStyle::CE_ItemViewItem, &opt, painter, widget);
+
+        const QRect area   = style->subElementRect(QStyle::SE_ItemViewItemText, &opt, widget);
+        const QString head = text.left(mark);
+        const QString sub  = text.mid(mark + 1);
+        const QFont base   = opt.font;
+        QFont small        = base;
+        if (base.pixelSize() > 0) {
+            small.setPixelSize(std::max(1, base.pixelSize() * 3 / 4));
+        }
+        else {
+            small.setPointSizeF(std::max(1.0, base.pointSizeF() * 0.75));
+        }
+        const QFontMetrics base_metrics(base);
+        const int baseline = area.top() + (area.height() + base_metrics.ascent() - base_metrics.descent()) / 2;
+        painter->save();
+        painter->setClipRect(option.rect);
+        painter->setPen(QColor(QStringLiteral("#e7eef6")));
+        painter->setFont(base);
+        painter->drawText(area.left(), baseline, head);
+        painter->setFont(small);
+        painter->drawText(area.left() + base_metrics.horizontalAdvance(head), baseline + base_metrics.ascent() / 4,
+                          sub);
+        painter->restore();
+    }
+};
+
 class EdgeTabBar : public QTabBar {
 public:
-    using QTabBar::QTabBar;
+    explicit EdgeTabBar(QWidget* parent = nullptr) : QTabBar(parent) { setMouseTracking(true); }
 
     void setSpacer(int index) { spacer_ = index; }
 
 protected:
-    // The stylesheet paints every tab the same color. The cap is drawn afterwards
-    // so the saturated-state tabs stay marked.
+    // The stylesheet gives every tab the same fill. Marked tabs are painted over
+    // in their own color; the text is drawn again so it stays readable.
     void paintEvent(QPaintEvent* event) override {
         QTabBar::paintEvent(event);
         QPainter painter(this);
-        painter.setPen(Qt::NoPen);
-        const QColor mark(QStringLiteral("#5ec2b7"));
+        painter.setRenderHint(QPainter::Antialiasing, true);
+        painter.setFont(font());
         for (int index = 0; index < count(); ++index) {
-            if (tabData(index).toInt() != 1) {
+            const TabPaint paint = tab_paint(tabData(index).toInt());
+            if (paint.idle == nullptr) {
                 continue;
             }
             const QRect rect = tabRect(index);
-            const int cap    = rect.width() - 12;
-            if (cap <= 0 || rect.height() <= 0) {
+            if (rect.width() <= 1 || rect.height() <= 1) {
                 continue;
             }
-            painter.fillRect(QRect(rect.left() + 6, rect.top() + 1, cap, 3), mark);
+            const bool selected = index == currentIndex();
+            const bool hover    = index == hover_;
+            const QColor fill   = selected ? QColor(paint.selected) : hover ? QColor(paint.hover) : QColor(paint.idle);
+            const QColor text   = selected ? QColor(paint.selected_text) : QColor(paint.idle_text);
+            painter.setPen(Qt::NoPen);
+            painter.setBrush(fill);
+            const QRect box = rect.adjusted(0, 0, -TAB_GAP, 0);
+            painter.setRenderHint(QPainter::Antialiasing, true);
+            painter.drawRoundedRect(box, 6, 6);
+            painter.setRenderHint(QPainter::Antialiasing, false);
+            painter.drawRect(box.left(), box.top() + 8, box.width(), box.height() - 8);
+            painter.setPen(text);
+            painter.drawText(box, Qt::AlignCenter, tabText(index));
         }
+    }
+
+    void mouseMoveEvent(QMouseEvent* event) override {
+        const int index = tabAt(event->pos());
+        if (index != hover_) {
+            hover_ = index;
+            update();
+        }
+        QTabBar::mouseMoveEvent(event);
+    }
+
+    void leaveEvent(QEvent* event) override {
+        hover_ = -1;
+        update();
+        QTabBar::leaveEvent(event);
     }
 
     QSize tabSizeHint(int index) const override {
@@ -217,7 +323,18 @@ protected:
 
 private:
     int spacer_ = -1;
+    int hover_  = -1;
 };
+
+void add_view(QWidget* parent, QButtonGroup* group, QHBoxLayout* row, TableView view, const QString& label,
+              const QString& tip) {
+    auto* button = new QPushButton(label, parent);
+    button->setObjectName(QStringLiteral("viewBtn"));
+    button->setCheckable(true);
+    button->setToolTip(tip);
+    group->addButton(button, static_cast<int>(view));
+    row->addWidget(button);
+}
 
 void add_mode(QTabBar* tabs, const QString& label, const QString& tip) {
     const int index = tabs->addTab(label);
@@ -249,14 +366,20 @@ void MainWindow::build_ui() {
     add_mode(tabs_, QStringLiteral("T, x"), QStringLiteral("Температура и паросодержание"));
     add_mode(tabs_, QStringLiteral("насыщ. P"), QStringLiteral("Насыщение по давлению"));
     add_mode(tabs_, QStringLiteral("насыщ. T"), QStringLiteral("Насыщение по температуре"));
+    const QueryMode state_modes[] = {QueryMode::PressureTemperature, QueryMode::PressureEnthalpy,
+                                     QueryMode::PressureEntropy, QueryMode::EnthalpyEntropy};
+    for (const QueryMode mode : state_modes) {
+        tabs_->setTabData(static_cast<int>(mode), TAB_STATE);
+    }
     const QueryMode saturated[] = {QueryMode::PressureQuality, QueryMode::TemperatureQuality,
                                    QueryMode::SaturationPressure, QueryMode::SaturationTemperature};
     for (const QueryMode mode : saturated) {
-        tabs_->setTabData(static_cast<int>(mode), 1);
+        tabs_->setTabData(static_cast<int>(mode), TAB_SATURATION);
     }
     const bool assistant = models_directory_present();
     if (assistant) {
         add_mode(tabs_, QStringLiteral("ИИ"), QStringLiteral("Вода и водяной пар"));
+        tabs_->setTabData(static_cast<int>(QueryMode::Assistant), TAB_ASSISTANT);
     }
     const int spacer = tabs_->addTab(QString());
     tabs_->setTabEnabled(spacer, false);
@@ -355,22 +478,27 @@ void MainWindow::build_ui() {
     output_layout->setContentsMargins(8, 8, 8, 8);
     auto* head = new QHBoxLayout;
     head->setContentsMargins(4, 2, 4, 2);
-    head->setSpacing(12);
-    derivatives_ = new QPushButton(QStringLiteral("Частные производные"), output);
-    derivatives_->setObjectName(QStringLiteral("derivativesBtn"));
-    derivatives_->setCheckable(true);
-    derivatives_->setToolTip(
-        QStringLiteral("Переключить таблицу на частные производные. Независимые переменные — давление и энтальпия. "
-                       "На линии насыщения жидкость и пар считаются со стороны своей фазы."));
-    derivatives_note_ = new QLabel(QStringLiteral("Независимые переменные p и h"), output);
-    derivatives_note_->setObjectName(QStringLiteral("muted"));
-    derivatives_note_->setVisible(false);
-    head->addWidget(derivatives_, 0, Qt::AlignLeft);
-    head->addWidget(derivatives_note_, 0, Qt::AlignVCenter);
+    head->setSpacing(6);
+    views_ = new QButtonGroup(this);
+    views_->setExclusive(true);
+    add_view(output, views_, head, TableView::All, QStringLiteral("Все"),
+             QStringLiteral("Все свойства и производные в порядке групп"));
+    add_view(output, views_, head, TableView::State, QStringLiteral("Состояние"),
+             QStringLiteral("Параметры состояния и поверхностное натяжение"));
+    add_view(output, views_, head, TableView::Thermal, QStringLiteral("Термические"),
+             QStringLiteral("Плотность, объём и термические коэффициенты"));
+    add_view(output, views_, head, TableView::Caloric, QStringLiteral("Калорические"),
+             QStringLiteral("Энтальпия, энергия, энтропия и теплоёмкости"));
+    add_view(output, views_, head, TableView::Transport, QStringLiteral("Переносные"),
+             QStringLiteral("Свойства переноса"));
+    add_view(output, views_, head, TableView::Derivatives, QStringLiteral("Производные"),
+             QStringLiteral("Частные производные при независимых p и h"));
+    views_->button(static_cast<int>(TableView::All))->setChecked(true);
     head->addStretch(1);
     output_layout->addLayout(head);
     results_ = new QTableWidget(output);
     window::arm_table(results_);
+    results_->setItemDelegate(new SubscriptDelegate(results_));
     results_->setFocusPolicy(Qt::ClickFocus);
     results_->setAlternatingRowColors(true);
     results_->verticalHeader()->setVisible(false);
