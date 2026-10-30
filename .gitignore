@@ -16,3 +16,6 @@ cmake-build-*/
 # Локальное объяснение: рантайм llama.cpp и веса. В репозиторий не входят.
 tools/
 models/
+
+scripts/__pycache__/
+*.pyc

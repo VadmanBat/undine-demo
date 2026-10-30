@@ -104,7 +104,7 @@ void ExplainPanel::start() {
         ask_->setEnabled(false);
         show_error(
             QStringLiteral("Нет локальной модели. Ожидаются tools/llama/llama-server.exe и "
-                           "models/DeepSeek-R1-Distill-Qwen-7B-Q4_K_M.gguf рядом с программой."));
+                           "models/DeepSeek-R1-0528-Qwen3-8B-Q4_K_M.gguf рядом с программой."));
         return;
     }
     session_->setRuntime(runtime.server, runtime.model);

@@ -19,11 +19,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 PY = ROOT / "tools" / "train-venv" / "Scripts" / "python.exe"
 TRAIN = ROOT / "scripts" / "train_qlora.py"
-CHECKPOINTS = ROOT / "models" / "undine-lora-points-checkpoints"
-TRAIN_LOG = ROOT / "models" / "undine-lora-points-train.log"
-SUPER_LOG = ROOT / "models" / "undine-lora-points-supervisor.log"
-ADAPTER = ROOT / "models" / "undine-lora-points" / "adapter_model.safetensors"
-OBJECTIVE = "points-processes-v1"
+CHECKPOINTS = ROOT / "models" / "checkpoints"
+TRAIN_LOG = ROOT / "models" / "undine-train.log"
+SUPER_LOG = ROOT / "models" / "undine-supervisor.log"
+ADAPTER = ROOT / "models" / "undine-lora" / "adapter_model.safetensors"
+OBJECTIVE = "undine"
 # Keep equal to SEGMENT in train_qlora.py.
 INTERVAL = 10
 POLL_SECONDS = 20

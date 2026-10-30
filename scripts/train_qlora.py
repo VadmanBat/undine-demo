@@ -1,14 +1,13 @@
-# QLoRA on DeepSeek-R1-Distill-Qwen-7B from data/agent-traces.jsonl.
+# QLoRA on DeepSeek-R1-0528-Qwen3-8B from data/agent-traces.jsonl.
 # The chat template is data/deepseek-r1-chat.jinja, the same file llama-server loads.
 # llama-server is started with --reasoning on, so the prompt ends in an open think
 # block. Labels cover that think text and the following tool call or answer.
 # Checkpoints that do not carry this objective are not resumed.
 #
-# models/undine-lora is the previous adapter and is not read or overwritten.
-# This run starts a new LoRA on the base model and writes models/undine-lora-points.
-# Each process trains SEGMENT new optimizer steps, writes that checkpoint, and
-# exits. The final adapter is written only when max_steps is reached.
-# train_until_done.py starts the next process from that checkpoint.
+# Attention-only LoRA, one epoch, low learning rate. The adapter is written to
+# models/undine-lora only when max_steps is reached, then converted to
+# models/undine-lora.gguf. Each process trains SEGMENT new optimizer steps and
+# exits. train_until_done.py starts the next process from that checkpoint.
 
 import os
 
@@ -31,6 +30,8 @@ os.environ["TRANSFORMERS_OFFLINE"] = "1"
 os.environ["HF_HUB_DISABLE_TELEMETRY"] = "1"
 
 import json
+import subprocess
+import sys
 import time
 from pathlib import Path
 
@@ -53,13 +54,12 @@ ROOT = Path(__file__).resolve().parents[1]
 TRACES = ROOT / "data" / "agent-traces.jsonl"
 TOOLS = ROOT / "data" / "agent-tools.json"
 TEMPLATE = ROOT / "data" / "deepseek-r1-chat.jinja"
-BASE = "unsloth/DeepSeek-R1-Distill-Qwen-7B-bnb-4bit"
-BASE_REVISION = "5c46879548e720d7b7d640251a09926b92627fcd"
-PREVIOUS = ROOT / "models" / "undine-lora"
-ADAPTER = ROOT / "models" / "undine-lora-points"
-CHECKPOINTS = ADAPTER.parent / "undine-lora-points-checkpoints"
+BASE = "unsloth/DeepSeek-R1-0528-Qwen3-8B-bnb-4bit"
+BASE_REVISION = "6115346c3f9243e44d9fcf2737ff78ec59d535b2"
+ADAPTER = ROOT / "models" / "undine-lora"
+CHECKPOINTS = ROOT / "models" / "checkpoints"
 LIMIT = 4096
-OBJECTIVE = "points-processes-v1"
+OBJECTIVE = "undine"
 HEADER = "<｜Assistant｜>"
 # One process trains this many new optimizer steps, saves, and exits.
 # train_until_done.py INTERVAL must stay equal to this.
@@ -356,28 +356,25 @@ def main():
     model = get_peft_model(
         model,
         LoraConfig(
-            r=16,
-            lora_alpha=32,
-            lora_dropout=0.0,
+            r=8,
+            lora_alpha=16,
+            lora_dropout=0.05,
             bias="none",
             task_type="CAUSAL_LM",
-            target_modules=["q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj"],
+            target_modules=["q_proj", "k_proj", "v_proj", "o_proj"],
         ),
     )
     model = keep_adapter_weights_only(model)
-    if ADAPTER.resolve() == PREVIOUS.resolve():
-        raise RuntimeError("refusing to overwrite models/undine-lora")
     print(f"fresh LoRA on {BASE} revision {BASE_REVISION}", flush=True)
-    print(f"old adapter left untouched at {PREVIOUS}", flush=True)
     model.print_trainable_parameters()
     args = TrainingArguments(
         output_dir=str(CHECKPOINTS),
         per_device_train_batch_size=1,
         gradient_accumulation_steps=4,
-        num_train_epochs=3,
-        learning_rate=1e-4,
+        num_train_epochs=1,
+        learning_rate=2e-5,
         lr_scheduler_type="cosine",
-        warmup_steps=0.05,
+        warmup_steps=0.03,
         bf16=True,
         tf32=True,
         logging_steps=1,
@@ -425,9 +422,33 @@ def main():
     tokenizer.save_pretrained(ADAPTER)
     config_path = ADAPTER / "adapter_config.json"
     config = json.loads(config_path.read_text(encoding="utf-8"))
-    config["base_model_name_or_path"] = "deepseek-ai/DeepSeek-R1-Distill-Qwen-7B"
-    config_path.write_text(json.dumps(config, indent=2), encoding="utf-8")
+    config["base_model_name_or_path"] = "deepseek-ai/DeepSeek-R1-0528-Qwen3-8B"
+    config_path.write_text(json.dumps(config, indent=2) + "\n", encoding="utf-8")
+    export_gguf()
     print(f"adapter {ADAPTER}", flush=True)
+
+
+def export_gguf():
+    convert = ROOT / "tools" / "llama.cpp-b11669" / "convert_lora_to_gguf.py"
+    base = ROOT / "tools" / "base-config"
+    out = ROOT / "models" / "undine-lora.gguf"
+    if not (base / "config.json").is_file():
+        raise RuntimeError(f"missing {base / 'config.json'}")
+    subprocess.run(
+        [
+            sys.executable,
+            str(convert),
+            "--base",
+            str(base),
+            "--outfile",
+            str(out),
+            "--outtype",
+            "f16",
+            str(ADAPTER),
+        ],
+        check=True,
+    )
+    print(f"gguf {out}", flush=True)
 
 
 if __name__ == "__main__":

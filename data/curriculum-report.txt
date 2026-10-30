@@ -1,7 +1,6 @@
-total 888
-domain 518 (58.3%)
-general 250 (28.2%)
-bridge 120 (13.5%)
-dropped_skeletons 5
+total 1023
+domain 535 (52.3%)
+general 368 (36.0%)
+bridge 120 (11.7%)
+dropped_skeletons 9
 number_leaks 0
-backup C:\cpp\projects\qt\undine-demo\data\agent-traces-before-points.jsonl

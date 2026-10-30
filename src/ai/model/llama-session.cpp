@@ -23,7 +23,7 @@ constexpr int LOAD_BUDGET_MS = 180000;
 constexpr int PROBE_PAUSE_MS = 400;
 
 QString model_file_name() {
-    return QStringLiteral("DeepSeek-R1-Distill-Qwen-7B-Q4_K_M.gguf");
+    return QStringLiteral("DeepSeek-R1-0528-Qwen3-8B-Q4_K_M.gguf");
 }
 
 QStringList runtime_roots() {

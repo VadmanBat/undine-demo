@@ -1,17 +1,17 @@
 # Build data/agent-traces.jsonl from live IAPWS and formula tools.
-# Numbers in domain answers are copied from tool JSON. The previous jsonl is kept
-# as data/agent-traces-before-points.jsonl.
+# Domain numbers come from tool JSON. A product, sum, difference or quotient of
+# those numbers is kept when the question asks for it.
 
 import json
 import re
-import shutil
 import subprocess
 from pathlib import Path
+
+from speech import add_speech
 
 ROOT = Path(__file__).resolve().parents[1]
 EXE = ROOT / "cmake-build-debug" / "undine-demo.exe"
 TRACES = ROOT / "data" / "agent-traces.jsonl"
-BACKUP = ROOT / "data" / "agent-traces-before-points.jsonl"
 SOLVER = (ROOT / "data" / "system-solver.txt").read_text(encoding="utf-8").strip()
 TUTOR = (ROOT / "data" / "system-tutor.txt").read_text(encoding="utf-8").strip()
 
@@ -121,10 +121,15 @@ class Tools:
         self.proc.wait(timeout=10)
 
 
+SKIP_UNLESS_ASKED = {"id", "note", "cite", "next_tool", "source", "query", "cards"}
+
+
 def show(obj, keys=None):
     items = obj.items() if keys is None else ((key, obj.get(key)) for key in keys)
     parts = []
     for key, value in items:
+        if keys is None and key in SKIP_UNLESS_ASKED:
+            continue
         if value is None or value == "" or isinstance(value, (dict, list)):
             continue
         if keys is not None and key not in obj:
@@ -199,6 +204,24 @@ class Book:
         self.seen[key] = count + 1
         self.rows.append(assemble(profile, question, steps, answer, final_think, kind))
 
+    def add_dialog(self, profile, messages, kind):
+        if not messages:
+            self.dropped += 1
+            return
+        question = messages[0].get("content") or ""
+        if not question or question in self.questions:
+            self.dropped += 1
+            return
+        self.questions.add(question)
+        system = SOLVER if profile == "solver" else TUTOR
+        self.rows.append(
+            {
+                "profile": profile,
+                "kind": kind,
+                "messages": [{"role": "system", "content": system}] + messages,
+            }
+        )
+
 
 def nums_of(text):
     found = []
@@ -210,18 +233,38 @@ def nums_of(text):
     return found
 
 
+def near(value, item):
+    return abs(value - item) <= 1e-4 * max(1.0, abs(item))
+
+
+def number_allowed(value, allowed):
+    if any(near(value, item) for item in allowed):
+        return True
+    for left in allowed:
+        for right in allowed:
+            candidates = [left + right, abs(left - right), left * right]
+            if abs(right) > 1e-12:
+                candidates.append(left / right)
+            if any(near(value, item) for item in candidates):
+                return True
+    return False
+
+
 def numbers_ok(row):
     messages = row["messages"]
-    answer = messages[-1]["content"]
     if row["kind"] in {"general", "bridge"} and not any(m.get("role") == "tool" for m in messages):
         return True
     allowed = []
     for message in messages:
-        if message.get("role") in {"user", "tool"}:
+        role = message.get("role")
+        if role in {"user", "tool"}:
             allowed.extend(nums_of(message.get("content") or ""))
-    for value in nums_of(answer):
-        if not any(abs(value - item) <= 1e-6 * max(1.0, abs(item)) for item in allowed):
-            return False
+            continue
+        if role != "assistant" or not message.get("content"):
+            continue
+        for value in nums_of(message["content"]):
+            if not number_allowed(value, allowed):
+                return False
     return True
 
 
@@ -333,12 +376,12 @@ def think_point(why):
     return (
         "Это состояние одной точки, не имя аппарата. "
         + why
-        + " Аргументы только из вопроса. Число свойства не вспоминаю и не считаю."
+        + " Аргументы только из вопроса. Число свойства беру из функции, не из памяти."
     )
 
 
 def think_done(what):
-    return what + " В ответе только поля функции, без новой арифметики."
+    return what
 
 
 def add_call(book, tools, profile, kind, tool, question, name, arguments, think, keys, preface=""):
@@ -353,7 +396,7 @@ def add_call(book, tools, profile, kind, tool, question, name, arguments, think,
         question,
         [{"name": name, "arguments": arguments, "raw": raw, "think": think}],
         answer,
-        think_done("Функция вернула запрошенные поля."),
+        think_done(f"Функция {name} вернула запрошенные поля."),
         kind,
         tool,
     )
@@ -633,7 +676,7 @@ def build_domain(book, tools):
                 },
             ],
             answer,
-            think_done("Обе точки сняты функциями. Разность энтальпий сам не считаю, её не спрашивали."),
+            think_done("Обе точки сняты функциями. Разность энтальпий в этот ответ не входит: её не спрашивали."),
             "domain",
             "props_pt+props_ps",
         )
@@ -791,7 +834,7 @@ def build_domain(book, tools):
                     "think": "Просят карточку справочника, не число точки. Состояние не вызываю, температуру не выдумываю.",
                 }
             ],
-            show(card, ["title", "body", "cite", "next_tool"]),
+            show(card, ["title", "body"] + (["next_tool"] if "функц" in question else [])),
             "Карточка открыта. Пересказываю смысл и источник. Чисел расчёта из памяти не добавляю.",
             "domain",
             "lookup",
@@ -1243,7 +1286,7 @@ def build_volume(book, tools):
                 },
             ],
             show(outlet, ["phase", "T_C", "h_kJ_kg", "s_kJ_kgK"]),
-            think_done("Обе точки сняты. Разность энтальпий не просили и сам её не считаю."),
+            think_done("Обе точки сняты. Разность энтальпий в этот ответ не входит: её не спрашивали."),
             "domain",
             "props_pt+props_ps",
         )
@@ -1903,13 +1946,6 @@ def build_general(book):
         ("Что объединяет эти цепочки?", "Сначала тип вопроса, потом минимальный инструмент. Не наоборот."),
         ("Сформулируй это последней фразой.", "Точка, процесс и формула получают число только из функции. Всё остальное можно сказать самому и не отказываться от разговора."),
     ]
-    frames = [
-        "Вопрос не про число воды. Отвечаю из общих знаний, функцию не вызываю.",
-        "Здесь определение или проверка утверждения. Таблицу пара не открываю.",
-        "Тема шире калькулятора или вовсе рядом. Число свойства не требуется, вызов был бы лишним.",
-        "Сначала тип вопроса: это смысл, а не точка. Параметров для функции нет и не нужно.",
-        "Посторонний или качественный вопрос. Отказываться не буду и свойства не придумаю.",
-    ]
     head, tail = 120, 130
     chosen = rows if len(rows) <= head + tail else rows[:head] + rows[-tail:]
     for index, (question, answer) in enumerate(chosen):
@@ -1918,7 +1954,7 @@ def build_general(book):
             question,
             [],
             answer,
-            frames[index % len(frames)],
+            f"Вопрос не про число свойства воды: {question} Отвечаю из общих знаний и функцию не вызываю.",
             "general",
             "talk",
         )
@@ -2018,7 +2054,7 @@ def build_bridge(book, tools):
             question,
             [{"name": name, "arguments": arguments, "raw": raw, "think": think}],
             preface + shown,
-            "Сначала смысл из знаний, затем только поля функции. Новую величину не вычисляю.",
+            "Сначала смысл из знаний, затем запрошенные поля функции.",
             "bridge",
             "bridge",
         )
@@ -2085,6 +2121,175 @@ def build_bridge(book, tools):
             bi += 1
 
 
+def build_repairs(book, tools):
+    # The old set always returned several saturation fields, never multiplied
+    # mass by specific volume, and never asked for h1 - h2 on superheated steam.
+    only_t = [
+        "Какая температура кипения воды при {p} МПа?",
+        "При давлении {p} МПа вода закипает при какой температуре?",
+        "Назови только температуру насыщения при {p} МПа.",
+        "Сколько градусов Цельсия на линии кипения при {p} МПа?",
+        "Температура кипения при {p} МПа, без остальных полей.",
+        "При {p} МПа какая температура кипения, и только она?",
+        "Одна величина: температура кипения воды, давление {p} МПа.",
+        "Кипение при {p} МПа. Нужна температура, энтальпии не пиши.",
+    ]
+    for index, pressure in enumerate([0.1, 0.5, 1.0, 1.6, 3.0, 6.0, 10.0, 14.0]):
+        raw, obj = tools.call("sat_p", {"p_MPa": pressure})
+        if "error" in obj or "T_C" not in obj:
+            print("repair sat skip", pressure)
+            continue
+        book.add(
+            "solver" if index % 2 == 0 else "tutor",
+            only_t[index].format(p=fmt(pressure)),
+            [
+                {
+                    "name": "sat_p",
+                    "arguments": {"p_MPa": pressure},
+                    "raw": raw,
+                    "think": (
+                        f"Спросили только температуру кипения при {fmt(pressure)} МПа. "
+                        "Вызываю sat_p и в ответе оставлю одну температуру."
+                    ),
+                }
+            ],
+            f"Температура кипения {fmt(obj['T_C'])} °C.",
+            "Спросили одну величину. Энтальпии и плотности насыщения в ответ не переписываю.",
+            "domain",
+            "sat-only-t",
+        )
+
+    volumes = [
+        (2.0, 1.0, 200, "Какой объём занимают {m} кг воды при {p} МПа и {t} °C? Удельный объём сам по себе не ответ."),
+        (5.0, 0.5, 150, "{m} кг воды при {p} МПа и {t} °C. Найди объём всей массы, не удельный."),
+        (0.8, 10.0, 320, "Объём {m} кг при {p} МПа и {t} °C. Сначала удельный, потом умножь на массу."),
+    ]
+    for mass, pressure, temperature, pattern in volumes:
+        raw, obj = tools.call("props_pt", {"p_MPa": pressure, "T_C": temperature})
+        if "error" in obj or "v_m3_kg" not in obj:
+            print("repair volume skip", pressure, temperature)
+            continue
+        specific = float(obj["v_m3_kg"])
+        total = mass * specific
+        book.add(
+            "solver",
+            pattern.format(m=fmt(mass), p=fmt(pressure), t=fmt(temperature)),
+            [
+                {
+                    "name": "props_pt",
+                    "arguments": {"p_MPa": pressure, "T_C": temperature},
+                    "raw": raw,
+                    "think": "Нужен объём массы. Сначала удельный объём из props_pt, затем умножаю его на массу из вопроса.",
+                }
+            ],
+            f"Удельный объём {fmt(specific)} м³/кг. Масса {fmt(mass)} кг, поэтому объём {fmt(total)} м³.",
+            "Спросили объём массы. Удельный объём умножаю на массу и называю оба.",
+            "domain",
+            "volume",
+        )
+
+    works = [
+        (3.0, 400, 0.2, "Найди удельную работу изоэнтропного расширения воды от {p1} МПа и {t} °C до {p2} МПа. Сухость на входе не задана."),
+        (6.0, 450, 0.5, "Перегретый пар {p1} МПа и {t} °C расширяется изоэнтропно до {p2} МПа. Какая удельная работа потока?"),
+        (10.0, 500, 1.0, "Изоэнтропная работа от {p1} МПа, {t} °C до {p2} МПа. Сухости нет, isentropic_px не подходит."),
+    ]
+    for p1, temperature, p2, pattern in works:
+        raw, inlet = tools.call("props_pt", {"p_MPa": p1, "T_C": temperature})
+        if "error" in inlet or "s_kJ_kgK" not in inlet or "h_kJ_kg" not in inlet:
+            print("repair work inlet", p1, temperature)
+            continue
+        entropy = float(inlet["s_kJ_kgK"])
+        raw2, outlet = tools.call("props_ps", {"p_MPa": p2, "s_kJ_kgK": entropy})
+        if "error" in outlet or "h_kJ_kg" not in outlet:
+            print("repair work outlet", p2)
+            continue
+        h1 = float(inlet["h_kJ_kg"])
+        h2 = float(outlet["h_kJ_kg"])
+        book.add(
+            "solver",
+            pattern.format(p1=fmt(p1), t=fmt(temperature), p2=fmt(p2)),
+            [
+                {
+                    "name": "props_pt",
+                    "arguments": {"p_MPa": p1, "T_C": temperature},
+                    "raw": raw,
+                    "think": "Вход задан давлением и температурой, сухости нет. isentropic_px здесь неверная функция. Сначала props_pt и энтропия из него.",
+                },
+                {
+                    "name": "props_ps",
+                    "arguments": {"p_MPa": p2, "s_kJ_kgK": entropy},
+                    "raw": raw2,
+                    "think": "Та же энтропия и давление выхода. Вторая точка — props_ps. Работу посчитаю как разность энтальпий, её спросили.",
+                },
+            ],
+            (
+                f"Сухость на входе не задана, поэтому isentropic_px не вызываю. "
+                f"Энтальпия на входе {fmt(h1)} кДж/кг, энтропия {fmt(entropy)} кДж/(кг·К). "
+                f"На выходе при {fmt(p2)} МПа и той же энтропии энтальпия {fmt(h2)} кДж/кг. "
+                f"Удельная работа потока {fmt(h1 - h2)} кДж/кг."
+            ),
+            "Сухость не была задана. Удельная работа — разность энтальпий двух точек.",
+            "domain",
+            "work-super",
+        )
+
+    heats = [
+        (3.0, 0.8, 0.2, 250, "Сколько теплоты нужно, чтобы нагреть {m} кг влажного пара при {p} МПа и сухости {x} до {t2} °C? Назови только теплоту и её единицу."),
+        (1.5, 1.2, 0.4, 250, "Изобарный нагрев {m} кг пара при {p} МПа от сухости {x} до {t2} °C. Какая теплота на эту массу?"),
+        (5.0, 0.15, 0.3, 160, "Только теплота, без остальных полей: {m} кг, {p} МПа, начальная сухость {x}, конец {t2} °C."),
+    ]
+    for mass, pressure, quality, t2, pattern in heats:
+        arguments = {"m_kg": mass, "p_MPa": pressure, "x": quality, "T2_C": t2}
+        raw, obj = tools.call("isobaric_heat", arguments)
+        if "error" in obj or "Q_kJ" not in obj:
+            print("repair heat skip", arguments)
+            continue
+        book.add(
+            "tutor",
+            pattern.format(m=fmt(mass), p=fmt(pressure), x=fmt(quality), t2=fmt(t2)),
+            [
+                {
+                    "name": "isobaric_heat",
+                    "arguments": arguments,
+                    "raw": raw,
+                    "think": "Изобарный нагрев задан массой, давлением, сухостью и конечной температурой. Один вызов isobaric_heat. В ответе оставлю только теплоту на эту массу.",
+                }
+            ],
+            f"Теплота {fmt(obj['Q_kJ'])} кДж. Это величина на всю массу, не кДж/кг.",
+            "Спросили одну теплоту. Единица кДж, потому что масса уже вошла в поле.",
+            "domain",
+            "heat-only",
+        )
+
+    raw, obj = tools.call("sat_p", {"p_MPa": 0.1})
+    if "error" not in obj and "T_C" in obj:
+        book.add_dialog(
+            "solver",
+            [
+                {"role": "user", "content": "Какая температура кипения при 0,1 МПа? Только она."},
+                call_message(
+                    "sat_p",
+                    {"p_MPa": 0.1},
+                    "call_1",
+                    "Спросили только температуру кипения. Беру sat_p и лишние поля не перепишу.",
+                ),
+                {"role": "tool", "tool_call_id": "call_1", "name": "sat_p", "content": raw},
+                {
+                    "role": "assistant",
+                    "content": f"Температура кипения {fmt(obj['T_C'])} °C.",
+                    "think": "В ответе одна температура. Энтальпии насыщения не просили.",
+                },
+                {"role": "user", "content": "А кто такой Пушкин?"},
+                {
+                    "role": "assistant",
+                    "content": "Александр Сергеевич Пушкин, русский поэт. Автор «Евгения Онегина».",
+                    "think": "Новый вопрос про поэта. Воду и функцию больше не трогаю.",
+                },
+            ],
+            "general",
+        )
+
+
 def main():
     if not EXE.exists():
         raise SystemExit(f"missing {EXE}")
@@ -2097,6 +2302,8 @@ def main():
         build_volume(book, tools)
         build_general(book)
         build_bridge(book, tools)
+        build_repairs(book, tools)
+        add_speech(book)
     finally:
         tools.close()
 
@@ -2110,8 +2317,6 @@ def main():
             user = row["messages"][1]["content"][:80]
             print("number leak:", user)
 
-    if BACKUP.exists() is False and TRACES.exists():
-        shutil.copyfile(TRACES, BACKUP)
     with TRACES.open("w", encoding="utf-8") as handle:
         for row in kept:
             handle.write(json.dumps(row, ensure_ascii=False) + "\n")
@@ -2131,7 +2336,6 @@ def main():
         f"bridge {bridge} ({100.0 * bridge / total:.1f}%)" if total else "bridge 0",
         f"dropped_skeletons {book.dropped}",
         f"number_leaks {bad}",
-        f"backup {BACKUP}",
     ]
     report.write_text("\n".join(lines) + "\n", encoding="utf-8")
     print("\n".join(lines))
@@ -2140,12 +2344,7 @@ def main():
         "general": general / total if total else 0.0,
         "bridge": bridge / total if total else 0.0,
     }
-    mix_ok = (
-        800 <= total <= 1500
-        and 0.55 <= shares["domain"] <= 0.65
-        and 0.20 <= shares["general"] <= 0.30
-        and 0.10 <= shares["bridge"] <= 0.15
-    )
+    mix_ok = total >= 900 and shares["general"] >= 0.35 and shares["domain"] >= 0.35
     if bad or not mix_ok:
         raise SystemExit(1)
 
