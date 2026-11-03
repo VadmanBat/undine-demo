@@ -3,8 +3,10 @@
 #include "app/table/window-format.hpp"
 #include "app/window/main-window.hpp"
 #include "undine/derivatives.hpp"
+#include "undine/if97.hpp"
 
 #include <cmath>
+#include <limits>
 #include <QHeaderView>
 #include <QTableWidget>
 
@@ -24,6 +26,11 @@ constexpr Line LINES[] = {
     {"(∂T/∂h)_p", "Производная температуры по энтальпии при постоянном давлении", "К/(Дж/кг)"},
     {"(∂s/∂p)_h", "Производная энтропии по давлению при постоянной энтальпии", "Дж/(кг·К·Па)"},
     {"(∂s/∂h)_p", "Производная энтропии по энтальпии при постоянном давлении", "1/К"},
+    {"(dT/dp)_нас", "Наклон кривой насыщения", "К/Па"},
+    {"(dh/dp)_нас", "Производная энтальпии вдоль кривой насыщения", "Дж/(кг·Па)"},
+    {"(dv/dp)_нас", "Производная удельного объёма вдоль кривой насыщения", "м³/(кг·Па)"},
+    {"(dh/dT)_нас", "Производная энтальпии по температуре насыщения", "Дж/(кг·К)"},
+    {"(dρ/dT)_нас", "Производная плотности по температуре насыщения", "кг/(м³·К)"},
 };
 
 double value_of(const undine::Derivatives& value, int row) {
@@ -46,6 +53,51 @@ double value_of(const undine::Derivatives& value, int row) {
             return value.ds_dh_p();
         default:
             return 0;
+    }
+}
+
+double quiet_nan() noexcept {
+    return std::numeric_limits<double>::quiet_NaN();
+}
+
+// Same temperature window as the saturation margin. Off the curve the branch slopes are not the state's.
+bool on_saturation_branch(const undine::State& state) noexcept {
+    if (state.phase != undine::Phase::Liquid && state.phase != undine::Phase::Vapor) {
+        return false;
+    }
+    const double saturation = undine::if97::saturationTemperature(state.pressure);
+    return std::isfinite(saturation) && std::abs(state.temperature - saturation) <= 0.05;
+}
+
+double slope_on_curve(const undine::State& state) noexcept {
+    const bool mixture = state.phase == undine::Phase::TwoPhase;
+    if (!mixture && !on_saturation_branch(state)) {
+        return quiet_nan();
+    }
+    return undine::if97::saturationTemperatureSlope(state.pressure);
+}
+
+double saturation_line(const undine::State& state, double slope, int index) noexcept {
+    if (!std::isfinite(slope)) {
+        return quiet_nan();
+    }
+    if (index == 0) {
+        return slope;
+    }
+    if (state.phase != undine::Phase::Liquid && state.phase != undine::Phase::Vapor) {
+        return quiet_nan();
+    }
+    switch (index) {
+        case 1:
+            return state.saturationEnthalpyPressure(slope);
+        case 2:
+            return state.saturationVolumePressure(slope);
+        case 3:
+            return state.saturationEnthalpyTemperature(slope);
+        case 4:
+            return state.saturationDensityTemperature(slope);
+        default:
+            return quiet_nan();
     }
 }
 
@@ -76,6 +128,9 @@ void MainWindow::place_derivative_labels(int first_row) {
         auto* name        = window::text_item(QString::fromUtf8(LINES[row].name));
         name->setTextAlignment(Qt::AlignLeft | Qt::AlignVCenter);
         name->setToolTip(tip);
+        if (row == PH_DERIVATIVE_ROWS - 1) {
+            name->setData(window::GROUP_EDGE, true);
+        }
         results_->setItem(first_row + row, 0, name);
         auto* unit = window::text_item(QString::fromUtf8(LINES[row].unit));
         unit->setTextAlignment(Qt::AlignLeft | Qt::AlignVCenter);
@@ -114,14 +169,23 @@ void MainWindow::rebuild_derivatives() {
 }
 
 void MainWindow::refill_derivatives(int first_row) {
-    const undine::Derivatives primary = undine::if97::derivativesAt(saturation_view_ ? saturation_.liquid : state_);
-    const undine::Derivatives secondary =
-        saturation_view_ ? undine::if97::derivativesAt(saturation_.vapor) : undine::Derivatives{};
+    const undine::State& primary             = saturation_view_ ? saturation_.liquid : state_;
+    const undine::State& secondary           = saturation_.vapor;
+    const undine::Derivatives primary_slopes = undine::if97::derivativesAt(primary);
+    const undine::Derivatives secondary_slopes =
+        saturation_view_ ? undine::if97::derivativesAt(secondary) : undine::Derivatives{};
+    const double slope =
+        saturation_view_ ? undine::if97::saturationTemperatureSlope(saturation_.pressure) : slope_on_curve(state_);
     for (int row = 0; row < DERIVATIVE_ROWS; ++row) {
         const QString tip = QString::fromUtf8(LINES[row].tip);
-        put_text(results_, first_row + row, 1, format_derivative(value_of(primary, row)), tip);
+        const int line    = row - PH_DERIVATIVE_ROWS;
+        const double primary_value =
+            row < PH_DERIVATIVE_ROWS ? value_of(primary_slopes, row) : saturation_line(primary, slope, line);
+        put_text(results_, first_row + row, 1, format_derivative(primary_value), tip);
         if (saturation_view_) {
-            put_text(results_, first_row + row, 2, format_derivative(value_of(secondary, row)), tip);
+            const double secondary_value =
+                row < PH_DERIVATIVE_ROWS ? value_of(secondary_slopes, row) : saturation_line(secondary, slope, line);
+            put_text(results_, first_row + row, 2, format_derivative(secondary_value), tip);
         }
     }
 }

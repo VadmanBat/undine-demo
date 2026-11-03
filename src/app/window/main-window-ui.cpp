@@ -488,11 +488,11 @@ void MainWindow::build_ui() {
     add_view(output, views_, head, TableView::Thermal, QStringLiteral("Термические"),
              QStringLiteral("Плотность, объём и термические коэффициенты"));
     add_view(output, views_, head, TableView::Caloric, QStringLiteral("Калорические"),
-             QStringLiteral("Энтальпия, энергия, энтропия и теплоёмкости"));
+             QStringLiteral("Энтальпия, теплота парообразования, энергия, энтропия и теплоёмкости"));
     add_view(output, views_, head, TableView::Transport, QStringLiteral("Переносные"),
              QStringLiteral("Свойства переноса"));
     add_view(output, views_, head, TableView::Derivatives, QStringLiteral("Производные"),
-             QStringLiteral("Частные производные при независимых p и h"));
+             QStringLiteral("Частные производные при независимых p и h и наклоны кривой насыщения"));
     views_->button(static_cast<int>(TableView::All))->setChecked(true);
     head->addStretch(1);
     output_layout->addLayout(head);

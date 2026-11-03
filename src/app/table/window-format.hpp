@@ -8,6 +8,9 @@
 #include <QTableWidgetItem>
 
 namespace window {
+// Row mark for the rule under the last line of a property group.
+inline constexpr int GROUP_EDGE = Qt::UserRole + 1;
+
 inline QString phase_name(undine::Phase phase) {
     switch (phase) {
         case undine::Phase::Liquid:

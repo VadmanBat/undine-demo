@@ -388,17 +388,28 @@ bool MainWindow::selfCheck() {
     const int all_phase     = row_named(results_, QStringLiteral("Фаза"));
     const int all_density   = row_named(results_, QStringLiteral("Плотность"));
     const int all_enthalpy  = row_named(results_, QStringLiteral("Энтальпия"));
+    const int all_latent    = row_named(results_, QStringLiteral("Теплота парообразования"));
     const int all_viscosity = row_named(results_, QStringLiteral("Вязкость"));
     const int all_prandtl   = row_named(results_, QStringLiteral("Число Прандтля"));
     const int all_slope     = row_named(results_, QStringLiteral("(∂ρ/∂p)_h"));
     const int all_heat      = row_named(results_, QStringLiteral("(∂T/∂h)_p"));
+    const int all_curve     = row_named(results_, QStringLiteral("(dT/dp)_нас"));
+    const int all_along     = row_named(results_, QStringLiteral("(dρ/dT)_нас"));
     if (views_->buttons().isEmpty() || views_->buttons().first()->text() != QStringLiteral("Все") ||
         results_->horizontalHeaderItem(0)->text() != QStringLiteral("Свойство") || all_phase != 0 ||
-        !(all_phase < all_density && all_density < all_enthalpy && all_enthalpy < all_viscosity &&
-          all_viscosity < all_prandtl && all_prandtl + 1 == all_slope && all_slope < all_heat) ||
-        all_heat != results_->rowCount() - 3 || results_->rowCount() != 30 ||
+        !(all_phase < all_density && all_density < all_enthalpy && all_enthalpy < all_latent &&
+          all_latent < all_viscosity && all_viscosity < all_prandtl && all_prandtl + 1 == all_slope &&
+          all_slope < all_heat && all_heat + 3 == all_curve && all_along + 1 == results_->rowCount()) ||
+        all_heat != results_->rowCount() - 8 || results_->rowCount() != 36 ||
         row_named(results_, QStringLiteral("Термические")) >= 0) {
         std::cout << "all rows " << results_->rowCount() << " slope " << all_slope << "\n";
+        return false;
+    }
+    bool latent_ok            = false;
+    const double latent_shown = cell_number(results_, all_latent, 1, latent_ok);
+    const double latent_kj    = undine::if97::saturationAtPressure(pressure_pa_).latentHeat() * 1.0e-3;
+    if (!latent_ok || std::abs(latent_shown - latent_kj) > 0.2) {
+        std::cout << "latent " << cell_text(results_, all_latent, 1).toStdString() << "\n";
         return false;
     }
     QGuiApplication::processEvents();
@@ -449,7 +460,9 @@ bool MainWindow::selfCheck() {
         results_->columnCount() != 3 || results_->horizontalHeaderItem(0)->text() != QStringLiteral("Производная") ||
         cell_text(results_, 0, 2) != QStringLiteral("кг/(м³·Па)") || volume_row < 0 || !slope_ok ||
         slope_text.contains(QLatin1Char('.')) || !close_enough(slope, expected.dT_dh_p) ||
-        !std::isfinite(expected.dv_dp_h())) {
+        !std::isfinite(expected.dv_dp_h()) ||
+        cell_text(results_, row_named(results_, QStringLiteral("(dT/dp)_нас")), 1) != QStringLiteral("—") ||
+        cell_text(results_, row_named(results_, QStringLiteral("(dh/dp)_нас")), 1) != QStringLiteral("—")) {
         std::cout << "derivatives " << slope_text.toStdString() << " rows " << results_->rowCount() << "\n";
         return false;
     }
@@ -463,6 +476,30 @@ bool MainWindow::selfCheck() {
                   << cell_text(results_, 0, 1).toStdString() << "\n";
         return false;
     }
+    const int curve_row         = row_named(results_, QStringLiteral("(dT/dp)_нас"));
+    bool curve_ok               = false;
+    const double curve          = cell_number(results_, curve_row, 1, curve_ok);
+    const double curve_expected = undine::if97::saturationTemperatureSlope(state_.pressure);
+    const double curve_scale    = std::max(std::abs(curve_expected), 1.0e-12);
+    if (!curve_ok || std::abs(curve - curve_expected) > 1.0e-4 * curve_scale ||
+        cell_text(results_, row_named(results_, QStringLiteral("(dh/dp)_нас")), 1) != QStringLiteral("—")) {
+        std::cout << "two-phase saturation slope " << cell_text(results_, curve_row, 1).toStdString() << "\n";
+        return false;
+    }
+    show_view(TableView::Transport);
+    const int mixture_viscosity          = row_named(results_, QStringLiteral("Вязкость"));
+    const int mixture_heat               = row_named(results_, QStringLiteral("Теплопроводность"));
+    const int mixture_prandtl            = row_named(results_, QStringLiteral("Число Прандтля"));
+    const QTableWidgetItem* mixture_item = results_->item(mixture_viscosity, 1);
+    if (cell_text(results_, mixture_viscosity, 1) == QStringLiteral("—") ||
+        cell_text(results_, mixture_heat, 1) == QStringLiteral("—") ||
+        cell_text(results_, mixture_prandtl, 1) != QStringLiteral("—") || mixture_item == nullptr ||
+        !mixture_item->toolTip().contains(QStringLiteral("гармоническое среднее"))) {
+        std::cout << "mixture transport " << cell_text(results_, mixture_viscosity, 1).toStdString() << " / "
+                  << cell_text(results_, mixture_heat, 1).toStdString() << "\n";
+        return false;
+    }
+    show_view(TableView::Derivatives);
 
     tabs_->setCurrentIndex(static_cast<int>(QueryMode::SaturationPressure));
     bool liquid_ok                            = false;
@@ -478,6 +515,38 @@ bool MainWindow::selfCheck() {
         cell_text(results_, 0, 3) != QStringLiteral("кг/(м³·Па)")) {
         std::cout << "saturation derivatives " << cell_text(results_, 0, 1).toStdString() << " / "
                   << cell_text(results_, 0, 2).toStdString() << "\n";
+        return false;
+    }
+    const int saturation_curve    = row_named(results_, QStringLiteral("(dT/dp)_нас"));
+    const int saturation_along    = row_named(results_, QStringLiteral("(dh/dp)_нас"));
+    bool curve_liquid_ok          = false;
+    bool curve_vapor_ok           = false;
+    bool along_liquid_ok          = false;
+    bool along_vapor_ok           = false;
+    const double curve_liquid     = cell_number(results_, saturation_curve, 1, curve_liquid_ok);
+    const double curve_vapor      = cell_number(results_, saturation_curve, 2, curve_vapor_ok);
+    const double along_liquid     = cell_number(results_, saturation_along, 1, along_liquid_ok);
+    const double along_vapor      = cell_number(results_, saturation_along, 2, along_vapor_ok);
+    const double saturation_slope = undine::if97::saturationTemperatureSlope(saturation_.pressure);
+    if (!curve_liquid_ok || !curve_vapor_ok || !along_liquid_ok || !along_vapor_ok ||
+        !close_enough(curve_liquid, saturation_slope) || !close_enough(curve_vapor, saturation_slope) ||
+        !close_enough(along_liquid, saturation_.liquid.saturationEnthalpyPressure(saturation_slope)) ||
+        !close_enough(along_vapor, saturation_.vapor.saturationEnthalpyPressure(saturation_slope)) ||
+        std::abs(along_liquid - along_vapor) <= 1.0e-4 * std::max(std::abs(along_liquid), std::abs(along_vapor))) {
+        std::cout << "saturation line " << cell_text(results_, saturation_along, 1).toStdString() << " / "
+                  << cell_text(results_, saturation_along, 2).toStdString() << "\n";
+        return false;
+    }
+    show_view(TableView::Caloric);
+    const int latent_row            = row_named(results_, QStringLiteral("Теплота парообразования"));
+    const QString latent_liquid     = cell_text(results_, latent_row, 1);
+    const QString latent_vapor      = cell_text(results_, latent_row, 2);
+    bool latent_pair_ok             = false;
+    const double latent_pair        = cell_number(results_, latent_row, 1, latent_pair_ok);
+    const double latent_pair_expect = saturation_.latentHeat() * 1.0e-3;
+    if (latent_liquid != latent_vapor || !latent_pair_ok || std::abs(latent_pair - latent_pair_expect) > 0.2 ||
+        row_named(results_, QStringLiteral("Вязкость")) >= 0) {
+        std::cout << "latent pair " << latent_liquid.toStdString() << " / " << latent_vapor.toStdString() << "\n";
         return false;
     }
 

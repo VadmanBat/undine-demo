@@ -21,15 +21,18 @@ class QWidget;
 class VesselView;
 
 // The first sheet lists every property in the same order. The others follow the usual
-// split for water and steam: state, thermal, caloric, transport, and the (p, h) derivatives.
+// split for water and steam: state, thermal, caloric, transport, the (p, h) derivatives,
+// and the saturation-curve slopes.
 enum class TableView : std::uint8_t { All, State, Thermal, Caloric, Transport, Derivatives };
 
 class MainWindow : public QMainWindow {
     Q_OBJECT
 
-    static constexpr int UNIT_SLOTS      = 24;
-    static constexpr int DERIVATIVE_ROWS = 8;
-    static constexpr int INPUT_COUNT     = static_cast<int>(QueryMode::Assistant);
+    static constexpr int UNIT_SLOTS                 = 24;
+    static constexpr int PH_DERIVATIVE_ROWS         = 8;
+    static constexpr int SATURATION_DERIVATIVE_ROWS = 5;
+    static constexpr int DERIVATIVE_ROWS            = PH_DERIVATIVE_ROWS + SATURATION_DERIVATIVE_ROWS;
+    static constexpr int INPUT_COUNT                = static_cast<int>(QueryMode::Assistant);
 
     // One copy of the typed values per property tab. The spins show the active copy.
     struct TabInput {

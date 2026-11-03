@@ -4,6 +4,8 @@
 #include "app/table/guarantee.hpp"
 #include "app/table/window-format.hpp"
 #include "app/window/main-window.hpp"
+#include "undine/constants.hpp"
+#include "undine/if97.hpp"
 
 #include <cmath>
 #include <limits>
@@ -31,6 +33,7 @@ enum class Field : std::uint8_t {
     KappaS,
     Speed,
     Enthalpy,
+    Latent,
     Energy,
     Entropy,
     Cp,
@@ -66,6 +69,8 @@ constexpr Line LINES[] = {
     {"Изоэнтропийная сжимаемость", nullptr, units::Quantity::Compressibility, TableView::Thermal, Field::KappaS},
     {"Скорость звука", nullptr, units::Quantity::Speed, TableView::Thermal, Field::Speed},
     {"Энтальпия", nullptr, units::Quantity::Enthalpy, TableView::Caloric, Field::Enthalpy},
+    {"Теплота парообразования", "Разность энтальпий насыщенного пара и жидкости при этом давлении",
+     units::Quantity::Enthalpy, TableView::Caloric, Field::Latent},
     {"Внутренняя энергия", nullptr, units::Quantity::Energy, TableView::Caloric, Field::Energy},
     {"Энтропия", nullptr, units::Quantity::Entropy, TableView::Caloric, Field::Entropy},
     {"Изобарная теплоёмкость", nullptr, units::Quantity::HeatCapacity, TableView::Caloric, Field::Cp},
@@ -84,8 +89,6 @@ bool on_sheet(TableView sheet, TableView line) {
     return sheet == TableView::All || sheet == line;
 }
 
-constexpr int GROUP_EDGE = Qt::UserRole + 1;
-
 // Draws a 2 px rule under rows marked GROUP_EDGE. It sits above the unit combos, so the rule stays continuous.
 class GroupRules : public QWidget {
     QTableWidget* table_;
@@ -98,7 +101,7 @@ class GroupRules : public QWidget {
         const int width = table_->viewport()->width();
         for (int row = 0; row < table_->rowCount(); ++row) {
             const QTableWidgetItem* item = table_->item(row, 0);
-            if (item == nullptr || !item->data(GROUP_EDGE).toBool()) {
+            if (item == nullptr || !item->data(window::GROUP_EDGE).toBool()) {
                 continue;
             }
             const QRect rect = table_->visualRect(table_->model()->index(row, 0));
@@ -154,6 +157,33 @@ double missing() noexcept {
     return std::numeric_limits<double>::quiet_NaN();
 }
 
+double latent_heat(const undine::State& state) noexcept {
+    if (state.phase == undine::Phase::OutOfRange || !std::isfinite(state.pressure) ||
+        state.pressure > undine::CRITICAL_PRESSURE) {
+        return missing();
+    }
+    const undine::Saturation curve = undine::if97::saturationAtPressure(state.pressure);
+    if (curve.liquid.phase == undine::Phase::OutOfRange || curve.vapor.phase == undine::Phase::OutOfRange) {
+        return missing();
+    }
+    return curve.latentHeat();
+}
+
+double mixture_transport(const undine::State& state, bool viscosity) noexcept {
+    const undine::Saturation curve = undine::if97::saturationAtPressure(state.pressure);
+    if (curve.liquid.phase == undine::Phase::OutOfRange || curve.vapor.phase == undine::Phase::OutOfRange) {
+        return missing();
+    }
+    return viscosity ? curve.viscosityAtEnthalpy(state.enthalpy) : curve.thermalConductivityAtEnthalpy(state.enthalpy);
+}
+
+void note_mixture(window::Shown& shown, undine::Phase phase) {
+    if (phase != undine::Phase::TwoPhase || shown.text == QStringLiteral("—")) {
+        return;
+    }
+    shown.tip += QStringLiteral(" Оценка смеси: ветвь, если энтальпия ближе 0,1 кДж/кг, иначе гармоническое среднее.");
+}
+
 double field_of(const undine::State& state, Field field) {
     switch (field) {
         case Field::Pressure:
@@ -183,6 +213,8 @@ double field_of(const undine::State& state, Field field) {
             return state.speed_of_sound;
         case Field::Enthalpy:
             return state.enthalpy;
+        case Field::Latent:
+            return latent_heat(state);
         case Field::Energy:
             return state.internalEnergy();
         case Field::Entropy:
@@ -196,9 +228,10 @@ double field_of(const undine::State& state, Field field) {
         case Field::JouleThomson:
             return defined_heat(state) ? state.jouleThomson() : missing();
         case Field::Viscosity:
-            return state.viscosity;
+            return state.phase == undine::Phase::TwoPhase ? mixture_transport(state, true) : state.viscosity;
         case Field::Conductivity:
-            return state.thermal_conductivity;
+            return state.phase == undine::Phase::TwoPhase ? mixture_transport(state, false)
+                                                          : state.thermal_conductivity;
         case Field::Prandtl:
             return defined_heat(state) ? state.prandtl() : missing();
         case Field::Phase:
@@ -287,7 +320,7 @@ void MainWindow::rebuild_table() {
             name->setToolTip(QString::fromUtf8(line.tip));
         }
         if (all && (index + 1 == LINE_COUNT || LINES[index + 1].view != line.view)) {
-            name->setData(GROUP_EDGE, true);
+            name->setData(window::GROUP_EDGE, true);
         }
         results_->setItem(row, 0, name);
         const int n = units::count(line.quantity);
@@ -361,12 +394,26 @@ void MainWindow::refill() {
             ++row;
             continue;
         }
-        const double primary_si          = field_of(primary, line.field);
-        const window::Shown primary_text = window::format_shown(line.quantity, unit, primary_si, primary);
+        if (line.field == Field::Latent && saturation_view_) {
+            const double heat         = saturation_.latentHeat();
+            const window::Shown shown = window::format_shown(line.quantity, unit, heat, saturation_.liquid);
+            put_text(results_, row, 1, shown.text, {}, shown.tip);
+            put_text(results_, row, 2, shown.text, {}, shown.tip);
+            ++row;
+            continue;
+        }
+        const double primary_si    = field_of(primary, line.field);
+        window::Shown primary_text = window::format_shown(line.quantity, unit, primary_si, primary);
+        if (line.field == Field::Viscosity || line.field == Field::Conductivity) {
+            note_mixture(primary_text, primary.phase);
+        }
         put_text(results_, row, 1, primary_text.text, {}, primary_text.tip);
         if (saturation_view_) {
-            const double secondary_si          = field_of(secondary, line.field);
-            const window::Shown secondary_text = window::format_shown(line.quantity, unit, secondary_si, secondary);
+            const double secondary_si    = field_of(secondary, line.field);
+            window::Shown secondary_text = window::format_shown(line.quantity, unit, secondary_si, secondary);
+            if (line.field == Field::Viscosity || line.field == Field::Conductivity) {
+                note_mixture(secondary_text, secondary.phase);
+            }
             put_text(results_, row, 2, secondary_text.text, {}, secondary_text.tip);
         }
         ++row;
