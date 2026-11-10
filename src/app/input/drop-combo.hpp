@@ -1,5 +1,5 @@
-#pragma once
 // Created by Vadim on 22.10.2026.
+#pragma once
 
 #include <QAbstractItemView>
 #include <QComboBox>
