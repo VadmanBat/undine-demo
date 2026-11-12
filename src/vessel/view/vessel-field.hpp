@@ -1,5 +1,5 @@
-#pragma once
 // Created by Vadim on 07.10.2026.
+#pragma once
 
 #include "undine/constants.hpp"
 #include "undine/phase.hpp"
