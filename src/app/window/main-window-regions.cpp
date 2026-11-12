@@ -3,6 +3,7 @@
 #include "app/table/table-copy.hpp"
 #include "app/table/window-format.hpp"
 #include "app/window/main-window.hpp"
+#include "plot/region-chart.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -189,6 +190,9 @@ QWidget* MainWindow::build_regions() {
     inner->setContentsMargins(8, 8, 8, 8);
     inner->setSpacing(8);
 
+    region_chart_ = new plot::RegionChart(frame);
+    inner->addWidget(region_chart_, 3);
+
     regions_ = new QTableWidget(frame);
     window::arm_table(regions_);
     regions_->setItemDelegate(new RichCellDelegate(regions_));
@@ -225,7 +229,7 @@ QWidget* MainWindow::build_regions() {
         }
         put_cell(regions_, row, 4, QString::fromUtf8(line.equation));
     }
-    inner->addWidget(regions_, 1);
+    inner->addWidget(regions_, 2);
     layout->addWidget(frame);
     return page;
 }

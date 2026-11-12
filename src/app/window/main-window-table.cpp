@@ -264,6 +264,8 @@ void MainWindow::present() {
     refill();
     mark_regions();
     show_margins();
+    remember_place();
+    sync_plot();
 }
 
 void MainWindow::rebuild_table() {

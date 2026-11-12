@@ -4,6 +4,8 @@
 #include "ai/tools/water-tools.hpp"
 #include "app/table/table-copy.hpp"
 #include "app/window/main-window.hpp"
+#include "plot/region-chart.hpp"
+#include "plot/sample.hpp"
 #include "undine/constants.hpp"
 #include "undine/derivatives.hpp"
 #include "undine/if97.hpp"
@@ -189,6 +191,52 @@ bool MainWindow::selfCheck() {
     window::copy_selection(regions_);
     if (QGuiApplication::clipboard()->text() != QStringLiteral("Жидкая вода")) {
         std::cout << "copy region " << QGuiApplication::clipboard()->text().toStdString() << "\n";
+        return false;
+    }
+    if (region_chart_ == nullptr) {
+        std::cout << "region chart missing\n";
+        return false;
+    }
+    const plot::Place& here = region_chart_->place();
+    if (!here.known || here.on_saturation || here.primary != 1 || here.tab != QStringLiteral("P, T")) {
+        std::cout << "region place " << here.tab.toStdString() << " primary " << here.primary << "\n";
+        return false;
+    }
+    const QSizePolicy chart_policy = region_chart_->sizePolicy();
+    const QSize chart_minimum      = region_chart_->minimumSize();
+    const QSize chart_maximum      = region_chart_->maximumSize();
+    region_chart_->setFixedSize(640, 360);
+    QImage chart_image(region_chart_->size(), QImage::Format_RGB32);
+    chart_image.fill(Qt::black);
+    region_chart_->render(&chart_image);
+    region_chart_->setMinimumSize(chart_minimum);
+    region_chart_->setMaximumSize(chart_maximum);
+    region_chart_->setSizePolicy(chart_policy);
+    int vivid = 0;
+    for (int y = 0; y < chart_image.height(); ++y) {
+        for (int x = 0; x < chart_image.width(); ++x) {
+            const QColor pixel = chart_image.pixelColor(x, y);
+            if (pixel.blue() > pixel.red() + 8 && pixel.blue() > 40) {
+                ++vivid;
+            }
+        }
+    }
+    if (vivid < 400) {
+        std::cout << "region chart pixels " << vivid << "\n";
+        return false;
+    }
+    const plot::LinePlot sampled =
+        plot::sampleLine(plot_setup(), plot::Property::Density, 0, false, pressure_pa_, 280.0, 360.0);
+    bool density_band = false;
+    for (const plot::Curve& curve : sampled.curves) {
+        for (const auto& point : curve.points) {
+            if (point.second > 900.0 && point.second < 1100.0) {
+                density_band = true;
+            }
+        }
+    }
+    if (sampled.finite < 20 || !density_band) {
+        std::cout << "sample line " << sampled.finite << "\n";
         return false;
     }
 

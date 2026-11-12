@@ -495,6 +495,11 @@ void MainWindow::build_ui() {
              QStringLiteral("Частные производные при независимых p и h и наклоны кривой насыщения"));
     views_->button(static_cast<int>(TableView::All))->setChecked(true);
     head->addStretch(1);
+    auto* plot = new QPushButton(QStringLiteral("График"), output);
+    plot->setObjectName(QStringLiteral("viewBtn"));
+    plot->setToolTip(QStringLiteral("График свойства по параметрам этой вкладки"));
+    connect(plot, &QPushButton::clicked, this, [this] { open_plot(); });
+    head->addWidget(plot);
     output_layout->addLayout(head);
     results_ = new QTableWidget(output);
     window::arm_table(results_);

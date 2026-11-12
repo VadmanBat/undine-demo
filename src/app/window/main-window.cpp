@@ -3,6 +3,8 @@
 #include "app/window/main-window.hpp"
 
 #include "ai/chat/explain-panel.hpp"
+#include "plot/plot-dialog.hpp"
+#include "plot/region-chart.hpp"
 #include "undine/constants.hpp"
 #include "undine/if97.hpp"
 #include "vessel/view/vessel-view.hpp"
@@ -136,6 +138,24 @@ bool two_phase_temperature(QueryMode mode) noexcept {
     return mode == QueryMode::TemperatureQuality || mode == QueryMode::SaturationTemperature;
 }
 
+plot::Axis parameter_axis(const char* symbol, const char* name, units::Quantity quantity, int unit, double si,
+                          bool cap) {
+    plot::Axis axis;
+    axis.symbol   = symbol;
+    axis.name     = name;
+    axis.quantity = quantity;
+    axis.unit     = unit;
+    axis.si       = si;
+    units::limits(quantity, axis.si_min, axis.si_max);
+    if (cap && quantity == units::Quantity::Pressure) {
+        axis.si_max = std::min(axis.si_max, undine::CRITICAL_PRESSURE);
+    }
+    if (cap && quantity == units::Quantity::Temperature) {
+        axis.si_max = std::min(axis.si_max, undine::CRITICAL_TEMPERATURE);
+    }
+    return axis;
+}
+
 void paint_margin(QLabel* label, const MarginText& margin) {
     label->setText(margin.text);
     QColor wash = margin.color;
@@ -258,6 +278,117 @@ void MainWindow::show_margins() {
     }
     paint_margin(pressure_margin_, pressure_margin(pressure, temperature, pressure_unit_));
     paint_margin(temperature_margin_, temperature_margin(pressure, temperature, temperature_unit_));
+}
+
+void MainWindow::remember_place() {
+    if (region_chart_ == nullptr || mode_ == QueryMode::Assistant) {
+        return;
+    }
+    plot::Place place;
+    place.tab = tabs_->tabText(static_cast<int>(mode_));
+    if (saturation_view_) {
+        place.on_saturation = true;
+        place.pressure      = saturation_.pressure;
+        place.temperature   = saturation_.temperature;
+        place.primary       = saturation_.liquid.region;
+        place.secondary     = saturation_.vapor.region;
+        place.known         = saturation_.liquid.phase != undine::Phase::OutOfRange && std::isfinite(place.pressure) &&
+                      std::isfinite(place.temperature);
+    }
+    else {
+        place.pressure    = state_.pressure;
+        place.temperature = state_.temperature;
+        place.primary     = state_.region;
+        place.known = std::isfinite(place.pressure) && place.pressure > 0.0 && std::isfinite(place.temperature);
+    }
+    region_chart_->setPlace(place);
+}
+
+plot::Setup MainWindow::plot_setup() const {
+    plot::Setup setup;
+    setup.mode                 = mode_;
+    const bool cap_pressure    = two_phase_pressure(mode_);
+    const bool cap_temperature = two_phase_temperature(mode_);
+    switch (mode_) {
+        case QueryMode::PressureTemperature:
+            setup.pair   = true;
+            setup.first  = parameter_axis("P", "Давление", units::Quantity::Pressure, pressure_unit_, pressure_pa_,
+                                          cap_pressure);
+            setup.second = parameter_axis("T", "Температура", units::Quantity::Temperature, temperature_unit_,
+                                          temperature_k_, cap_temperature);
+            break;
+        case QueryMode::PressureEnthalpy:
+            setup.pair   = true;
+            setup.first  = parameter_axis("P", "Давление", units::Quantity::Pressure, pressure_unit_, pressure_pa_,
+                                          cap_pressure);
+            setup.second = parameter_axis("h", "Удельная энтальпия", units::Quantity::Enthalpy, enthalpy_unit_,
+                                          enthalpy_j_, false);
+            break;
+        case QueryMode::PressureEntropy:
+            setup.pair   = true;
+            setup.first  = parameter_axis("P", "Давление", units::Quantity::Pressure, pressure_unit_, pressure_pa_,
+                                          cap_pressure);
+            setup.second = parameter_axis("s", "Удельная энтропия", units::Quantity::Entropy, entropy_unit_, entropy_j_,
+                                          false);
+            break;
+        case QueryMode::EnthalpyEntropy:
+            setup.pair   = true;
+            setup.first  = parameter_axis("h", "Удельная энтальпия", units::Quantity::Enthalpy, enthalpy_unit_,
+                                          enthalpy_j_, false);
+            setup.second = parameter_axis("s", "Удельная энтропия", units::Quantity::Entropy, entropy_unit_, entropy_j_,
+                                          false);
+            break;
+        case QueryMode::PressureQuality:
+            setup.pair   = true;
+            setup.first  = parameter_axis("P", "Давление", units::Quantity::Pressure, pressure_unit_, pressure_pa_,
+                                          cap_pressure);
+            setup.second = parameter_axis("x", "Паросодержание", units::Quantity::Quality, quality_unit_,
+                                          vapor_fraction_, false);
+            break;
+        case QueryMode::TemperatureQuality:
+            setup.pair   = true;
+            setup.first  = parameter_axis("T", "Температура", units::Quantity::Temperature, temperature_unit_,
+                                          temperature_k_, cap_temperature);
+            setup.second = parameter_axis("x", "Паросодержание", units::Quantity::Quality, quality_unit_,
+                                          vapor_fraction_, false);
+            break;
+        case QueryMode::SaturationPressure:
+            setup.pair       = false;
+            setup.saturation = true;
+            setup.first = parameter_axis("P", "Давление", units::Quantity::Pressure, pressure_unit_, pressure_pa_,
+                                         cap_pressure);
+            break;
+        case QueryMode::SaturationTemperature:
+            setup.pair       = false;
+            setup.saturation = true;
+            setup.first      = parameter_axis("T", "Температура", units::Quantity::Temperature, temperature_unit_,
+                                              temperature_k_, cap_temperature);
+            break;
+        case QueryMode::Assistant:
+            setup.pair = false;
+            break;
+    }
+    return setup;
+}
+
+void MainWindow::open_plot() {
+    if (mode_ == QueryMode::Assistant) {
+        return;
+    }
+    if (plot_dialog_ == nullptr) {
+        plot_dialog_ = new plot::PlotDialog(this);
+    }
+    plot_dialog_->setSetup(plot_setup());
+    plot_dialog_->show();
+    plot_dialog_->raise();
+    plot_dialog_->activateWindow();
+}
+
+void MainWindow::sync_plot() {
+    if (plot_dialog_ == nullptr || !plot_dialog_->isVisible() || mode_ == QueryMode::Assistant) {
+        return;
+    }
+    plot_dialog_->setSetup(plot_setup());
 }
 
 void MainWindow::apply_mode() {
@@ -395,6 +526,7 @@ void MainWindow::bind() {
         pressure_unit_ = index;
         tune_spin(pressure_, units::Quantity::Pressure, index, pressure_pa_);
         show_margins();
+        sync_plot();
     });
     connect(temperature_units_, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int index) {
         if (index < 0) {
@@ -403,6 +535,7 @@ void MainWindow::bind() {
         temperature_unit_ = index;
         tune_spin(temperature_, units::Quantity::Temperature, index, temperature_k_);
         show_margins();
+        sync_plot();
     });
     connect(enthalpy_units_, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int index) {
         if (index < 0) {
@@ -410,6 +543,7 @@ void MainWindow::bind() {
         }
         enthalpy_unit_ = index;
         tune_spin(enthalpy_, units::Quantity::Enthalpy, index, enthalpy_j_);
+        sync_plot();
     });
     connect(entropy_units_, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int index) {
         if (index < 0) {
@@ -417,6 +551,7 @@ void MainWindow::bind() {
         }
         entropy_unit_ = index;
         tune_spin(entropy_, units::Quantity::Entropy, index, entropy_j_);
+        sync_plot();
     });
     connect(quality_units_, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int index) {
         if (index < 0) {
@@ -424,6 +559,7 @@ void MainWindow::bind() {
         }
         quality_unit_ = index;
         tune_spin(quality_, units::Quantity::Quality, index, vapor_fraction_);
+        sync_plot();
     });
 }
 

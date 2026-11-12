@@ -12,6 +12,23 @@ set(UNDINE_DEMO_SOURCES
         src/app/window/main-window.cpp
         src/app/window/main-window.hpp
 
+        src/chart/chart-theme.cpp
+        src/chart/chart-axes.cpp
+        src/chart/chart-series.cpp
+        src/chart/chart-panel.cpp
+        src/chart/chart-panel.hpp
+        src/chart/interactive-chart-view.cpp
+        src/chart/interactive-chart-view.hpp
+
+        src/plot/sample-value.cpp
+        src/plot/sample-scan.cpp
+        src/plot/plot-dialog.cpp
+        src/plot/plot-dialog.hpp
+        src/plot/plot-dialog-draw.cpp
+        src/plot/region-chart.cpp
+        src/plot/region-chart.hpp
+        src/plot/region-chart-paint.cpp
+
         src/vessel/view/vessel-view.cpp
         src/vessel/view/vessel-view.hpp
 

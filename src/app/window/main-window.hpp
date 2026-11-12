@@ -3,6 +3,7 @@
 
 #include "app/input/query-mode.hpp"
 #include "app/input/units.hpp"
+#include "plot/sample.hpp"
 #include "undine/state.hpp"
 
 #include <array>
@@ -10,6 +11,10 @@
 #include <QMainWindow>
 
 class ExplainPanel;
+namespace plot {
+class PlotDialog;
+class RegionChart;
+}
 class QButtonGroup;
 class QComboBox;
 class QDoubleSpinBox;
@@ -87,6 +92,8 @@ class MainWindow : public QMainWindow {
     QButtonGroup* views_          = nullptr;
     QWidget* regions_page_        = nullptr;
     QTableWidget* regions_        = nullptr;
+    plot::RegionChart* region_chart_ = nullptr;
+    plot::PlotDialog* plot_dialog_   = nullptr;
     int regions_tab_              = -1;
     ExplainPanel* explain_        = nullptr;
 
@@ -96,6 +103,10 @@ class MainWindow : public QMainWindow {
     void apply_mode();
     void recompute();
     void present();
+    void open_plot();
+    void sync_plot();
+    void remember_place();
+    [[nodiscard]] plot::Setup plot_setup() const;
     void rebuild_table();
     void refill();
     void place_derivative_labels(int first_row);

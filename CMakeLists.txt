@@ -31,7 +31,7 @@ if (NOT Qt6_DIR)
         list(PREPEND CMAKE_PREFIX_PATH "C:/msys64/ucrt64")
     endif ()
 endif ()
-find_package(Qt6 COMPONENTS Widgets Network REQUIRED)
+find_package(Qt6 COMPONENTS Widgets Network Charts DataVisualization REQUIRED)
 
 if (NOT TARGET undine::undine)
     add_subdirectory("${UNDINE_ROOT}" "${CMAKE_CURRENT_BINARY_DIR}/undine_build")
@@ -41,7 +41,8 @@ include(cmake/sources.cmake)
 add_executable(${PROJECT_NAME} ${UNDINE_DEMO_SOURCES})
 
 target_include_directories(${PROJECT_NAME} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
-target_link_libraries(${PROJECT_NAME} PRIVATE undine::undine Qt6::Widgets Qt6::Network)
+target_link_libraries(${PROJECT_NAME} PRIVATE undine::undine Qt6::Widgets Qt6::Network Qt6::Charts
+        Qt6::DataVisualization)
 target_compile_features(${PROJECT_NAME} PRIVATE cxx_std_20)
 target_compile_definitions(${PROJECT_NAME} PRIVATE
         "UNDINE_DEMO_ROOT=\"${CMAKE_CURRENT_SOURCE_DIR}\"")
