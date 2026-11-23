@@ -3,11 +3,13 @@
 #include "chart/chart-utils.hpp"
 
 #include <cmath>
+#include <QAreaSeries>
 #include <QBrush>
 #include <QChart>
 #include <QLegend>
 #include <QLegendMarker>
 #include <QLineSeries>
+#include <QPen>
 #include <QScatterSeries>
 #include <QValueAxis>
 
@@ -36,13 +38,13 @@ void hide_legend(QChart* chart, QAbstractSeries* series) {
 }
 }
 
-void addLine(QChart* chart, const VecPair& points, const QString& name, std::size_t color, bool legend) {
+void add_line(QChart* chart, const VecPair& points, const QString& name, const QPen& pen, bool legend) {
     if (chart == nullptr || points.size() < 2) {
         return;
     }
     auto* series = new QLineSeries;
     series->setName(name);
-    series->setPen(penForIndex(color));
+    series->setPen(pen);
     series->setPointsVisible(false);
     QList<QPointF> drawn;
     drawn.reserve(static_cast<int>(points.size()));
@@ -55,6 +57,38 @@ void addLine(QChart* chart, const VecPair& points, const QString& name, std::siz
     if (!legend || name.isEmpty()) {
         hide_legend(chart, series);
     }
+}
+
+void addLine(QChart* chart, const VecPair& points, const QString& name, std::size_t color, bool legend) {
+    add_line(chart, points, name, penForIndex(color), legend);
+}
+
+void addLine(QChart* chart, const VecPair& points, const QString& name, const QColor& color, bool legend) {
+    add_line(chart, points, name, QPen(color, 2.0), legend);
+}
+
+QAreaSeries* addPhaseBand(QChart* chart, const QColor& color, const QString& name) {
+    if (chart == nullptr || !color.isValid()) {
+        return nullptr;
+    }
+    auto* upper = new QLineSeries;
+    auto* lower = new QLineSeries;
+    upper->append(0.0, 1.0);
+    upper->append(1.0, 1.0);
+    lower->append(0.0, 0.0);
+    lower->append(1.0, 0.0);
+    auto* area = new QAreaSeries(upper, lower);
+    area->setName(name.isEmpty() ? QStringLiteral("phase-band") : name);
+    QColor fill = color;
+    fill.setAlpha(100);
+    area->setBrush(fill);
+    area->setPen(QPen(Qt::NoPen));
+    chart->addSeries(area);
+    attach(chart, area);
+    if (name.isEmpty()) {
+        hide_legend(chart, area);
+    }
+    return area;
 }
 
 void addMarker(QChart* chart, double x, double y, const QString& name) {

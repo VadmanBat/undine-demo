@@ -1,15 +1,16 @@
 #pragma once
 // Created by Vadim on 12.11.2026.
-// Line charts adapted from irbis ChartPanel / chart_utils. Complex series, bands and the
-// control-system viewer are not used here.
+// Line charts adapted from irbis ChartPanel / chart_utils. The control-system viewer is not used here.
 
 #include "chart/chart-theme.hpp"
 #include "chart/nice-axis.hpp"
 
+#include <QColor>
 #include <QString>
 #include <utility>
 #include <vector>
 
+class QAreaSeries;
 class QChart;
 class QValueAxis;
 
@@ -29,7 +30,13 @@ void updateOriginGuides(QChart* chart, const Pair& range_x, const Pair& range_y)
 void removeDataSeries(QChart* chart);
 
 void addLine(QChart* chart, const VecPair& points, const QString& name, std::size_t color, bool legend);
+void addLine(QChart* chart, const VecPair& points, const QString& name, const QColor& color, bool legend);
 void addMarker(QChart* chart, double x, double y, const QString& name);
+// Translucent full-height strip. Empty name stays out of the legend. Y is filled later.
+[[nodiscard]] QAreaSeries* addPhaseBand(QChart* chart, const QColor& color, const QString& name);
+void raiseGuides(QChart* chart);
+
+[[nodiscard]] QString axisLabelFormat(double lo, double hi, double step);
 
 void applyViewerGrid(QValueAxis* axis, double lo, double hi);
 void applyViewerGrid(QChart* chart);

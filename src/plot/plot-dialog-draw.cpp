@@ -2,6 +2,7 @@
 
 #include "plot/plot-dialog.hpp"
 
+#include "app/table/window-format.hpp"
 #include "chart/chart-panel.hpp"
 
 #include <algorithm>
@@ -16,6 +17,7 @@
 #include <QRadioButton>
 #include <QStackedWidget>
 #include <QVector3D>
+#include <QSizePolicy>
 #include <QWidget>
 #include <QtDataVisualization/Q3DCamera>
 #include <QtDataVisualization/Q3DSurface>
@@ -85,6 +87,86 @@ void set_axis_span(QValue3DAxis* axis, float lo, float hi) {
     axis->setRange(std::min(lo, axis->min()), std::max(hi, axis->max()));
     axis->setRange(lo, hi);
 }
+
+struct ValueSpan {
+    double lo  = 0;
+    double hi  = 1;
+    bool any   = false;
+};
+
+void include_value(ValueSpan& span, double value) noexcept {
+    if (!std::isfinite(value)) {
+        return;
+    }
+    if (!span.any) {
+        span.lo  = value;
+        span.hi  = value;
+        span.any = true;
+        return;
+    }
+    span.lo = std::min(span.lo, value);
+    span.hi = std::max(span.hi, value);
+}
+
+ValueSpan y_inside(const LinePlot& plot, double x0, double x1) {
+    ValueSpan span;
+    for (const Curve& curve : plot.curves) {
+        for (const std::pair<double, double>& point : curve.points) {
+            if (point.first >= x0 && point.first <= x1) {
+                include_value(span, point.second);
+            }
+        }
+    }
+    for (const Marker& marker : plot.markers) {
+        if (marker.x >= x0 && marker.x <= x1) {
+            include_value(span, marker.y);
+        }
+    }
+    if (!span.any) {
+        return span;
+    }
+    const double height = span.hi - span.lo;
+    const double pad    = height > 0.0 ? 0.06 * height : std::max(1e-9, std::abs(span.lo) * 0.05);
+    span.lo -= pad;
+    span.hi += pad;
+    return span;
+}
+
+void tune_axis(QValue3DAxis* axis, const QString& title, float lo, float hi) {
+    const double lo_d = static_cast<double>(lo);
+    const double hi_d = static_cast<double>(hi);
+    const double span = hi_d - lo_d;
+    const double step = span > 0.0 ? span / 4.0 : 1.0;
+    axis->setTitle(title);
+    axis->setTitleVisible(true);
+    axis->setLabelFormat(chart_utils::axisLabelFormat(lo_d, hi_d, step));
+    axis->setSegmentCount(4);
+    axis->setSubSegmentCount(1);
+    axis->setLabelAutoRotation(25.0f);
+    set_axis_span(axis, lo, hi);
+}
+
+std::vector<ChartPanel::PhaseBand> phase_bands(const LinePlot& plot) {
+    std::vector<ChartPanel::PhaseBand> bands;
+    bands.reserve(plot.phases.size());
+    bool shown[5] = {};
+    for (const PhaseSpan& span : plot.phases) {
+        const int index = static_cast<int>(span.phase);
+        if (span.phase == undine::Phase::OutOfRange || index < 0 || index >= 5 || !(span.x1 > span.x0)) {
+            continue;
+        }
+        ChartPanel::PhaseBand band;
+        band.x0    = span.x0;
+        band.x1    = span.x1;
+        band.color = window::phase_color(span.phase);
+        if (!shown[index]) {
+            band.name    = window::phase_name(span.phase);
+            shown[index] = true;
+        }
+        bands.push_back(std::move(band));
+    }
+    return bands;
+}
 }
 
 void PlotDialog::ensure_surface() {
@@ -108,6 +190,9 @@ void PlotDialog::ensure_surface() {
     theme->setColorStyle(Q3DTheme::ColorStyleRangeGradient);
     theme->setAmbientLightStrength(0.4f);
     theme->setLightStrength(5.0f);
+    // Automatic scaling follows the numeric spans, so MPa next to kelvin collapses one axis.
+    surface_->setAspectRatio(1.0);
+    surface_->setHorizontalAspectRatio(1.0);
     surface_->scene()->activeCamera()->setCameraPreset(Q3DCamera::CameraPresetIsometricRight);
     QLinearGradient gradient(0, 0, 1, 100);
     gradient.setColorAt(0.0, QColor(QStringLiteral("#3d9eea")));
@@ -121,50 +206,74 @@ void PlotDialog::ensure_surface() {
     surface_->addSeries(series_);
     surface_host_ = QWidget::createWindowContainer(surface_, stack_);
     surface_host_->setMinimumSize(320, 240);
+    surface_host_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
     surface_host_->setFocusPolicy(Qt::StrongFocus);
     stack_->addWidget(surface_host_);
 }
 
-void PlotDialog::draw_line(const LinePlot& plot) {
+void PlotDialog::draw_line(const LinePlot& plot, double view_x0, double view_x1) {
     chart_->clearCurves();
     chart_->setChartTitle(plot.title);
     chart_->setAxisTitles(plot.title_x, plot.title_y);
+    const std::vector<ChartPanel::PhaseBand> bands = phase_bands(plot);
+    chart_->setPhaseBands(bands);
     bool opened = false;
     for (const Curve& curve : plot.curves) {
         if (!opened || !curve.name.isEmpty()) {
-            chart_->addCurve(curve.points, curve.name);
+            if (curve.color.isValid()) {
+                chart_->addCurve(curve.points, curve.name, curve.color);
+            }
+            else {
+                chart_->addCurve(curve.points, curve.name);
+            }
             opened = true;
         }
         else {
             chart_->addSegment(curve.points);
         }
     }
-    double y_min = plot.y_min;
-    double y_max = plot.y_max;
     for (const Marker& marker : plot.markers) {
         chart_->addMarker(marker.x, marker.y, marker.name);
-        y_min = std::min(y_min, marker.y);
-        y_max = std::max(y_max, marker.y);
     }
     if (plot.finite <= 0 || plot.curves.empty()) {
-        status_->setText(QStringLiteral("В этих границах свойство не определено."));
+        status_->setText(QStringLiteral("На допустимом диапазоне свойство не определено."));
         stack_->setCurrentWidget(chart_);
         return;
     }
-    chart_->fitAxes(plot.x_min, plot.x_max, y_min, y_max);
-    status_->setText(QStringLiteral("Точек: %1. Пропуски — вне области. Колесо масштабирует, двойной щелчок "
-                                    "возвращает вид, пробел переключает сдвиг.")
-                         .arg(plot.finite));
+    double x0 = view_x0;
+    double x1 = view_x1;
+    if (!std::isfinite(x0) || !std::isfinite(x1) || !(x1 > x0)) {
+        x0 = plot.x_min;
+        x1 = plot.x_max;
+    }
+    const ValueSpan inside = y_inside(plot, x0, x1);
+    if (!inside.any) {
+        chart_->fitAxes(x0, x1, plot.y_min, plot.y_max);
+        status_->setText(QStringLiteral(
+            "В этом окне свойство не определено. Сдвиньте график: кривая посчитана на всём диапазоне."));
+        stack_->setCurrentWidget(chart_);
+        return;
+    }
+    chart_->fitAxes(x0, x1, inside.lo, inside.hi);
+    QString text = QStringLiteral("Точек: %1 по всему диапазону. Пропуски — вне области. Колесо масштабирует, "
+                                  "пробел переключает сдвиг, двойной щелчок возвращает окно.")
+                       .arg(plot.finite);
+    if (!bands.empty()) {
+        text += QStringLiteral(" Фон показывает фазу.");
+    }
+    status_->setText(text);
     stack_->setCurrentWidget(chart_);
 }
 
 void PlotDialog::draw_surface(const SurfacePlot& plot) {
     if (plot.finite <= 0 || plot.x.size() < 2 || plot.z.size() < 2) {
-        status_->setText(QStringLiteral("В этих границах поверхность не определена."));
+        status_->setText(QStringLiteral("На допустимом диапазоне поверхность не определена."));
         stack_->setCurrentWidget(chart_);
         return;
     }
     ensure_surface();
+    surface_->setAspectRatio(1.0);
+    surface_->setHorizontalAspectRatio(1.0);
     const HeightWindow height = height_window(plot.y);
     const int columns        = static_cast<int>(plot.x.size());
     const int rows           = static_cast<int>(plot.z.size());
@@ -172,18 +281,9 @@ void PlotDialog::draw_surface(const SurfacePlot& plot) {
     const float x1           = static_cast<float>(plot.x.back());
     const float z0           = static_cast<float>(plot.z.front());
     const float z1           = static_cast<float>(plot.z.back());
-    surface_->axisX()->setTitle(plot.title_x);
-    surface_->axisX()->setTitleVisible(true);
-    surface_->axisX()->setLabelFormat(QStringLiteral("%.4g"));
-    set_axis_span(surface_->axisX(), std::min(x0, x1), std::max(x0, x1));
-    surface_->axisZ()->setTitle(plot.title_z);
-    surface_->axisZ()->setTitleVisible(true);
-    surface_->axisZ()->setLabelFormat(QStringLiteral("%.4g"));
-    set_axis_span(surface_->axisZ(), std::min(z0, z1), std::max(z0, z1));
-    surface_->axisY()->setTitle(plot.title_y);
-    surface_->axisY()->setTitleVisible(true);
-    surface_->axisY()->setLabelFormat(QStringLiteral("%.4g"));
-    set_axis_span(surface_->axisY(), height.lo, height.hi);
+    tune_axis(surface_->axisX(), plot.title_x, std::min(x0, x1), std::max(x0, x1));
+    tune_axis(surface_->axisZ(), plot.title_z, std::min(z0, z1), std::max(z0, z1));
+    tune_axis(surface_->axisY(), plot.title_y, height.lo, height.hi);
 
     auto* array = new QSurfaceDataArray;
     array->reserve(rows);
@@ -200,7 +300,8 @@ void PlotDialog::draw_surface(const SurfacePlot& plot) {
         array->append(line);
     }
     series_->dataProxy()->resetArray(array);
-    QString text = QStringLiteral("Узлов: %1. Пустые клетки — вне области. Левая кнопка вращает, колесо приближает.")
+    QString text = QStringLiteral(
+                       "Узлов: %1 по всей области. Пустые клетки — вне области. Левая кнопка вращает, колесо приближает.")
                        .arg(plot.finite);
     if (height.pinned) {
         text += QStringLiteral(" Высота показывает основной разброс, крайние значения прижаты к границе.");
@@ -219,11 +320,8 @@ void PlotDialog::build() {
     const bool spatial      = setup_.pair && spatial_->isChecked();
     QApplication::setOverrideCursor(Qt::WaitCursor);
     if (spatial) {
-        const double first_min  = ordered_min(read_si(min_a_, setup_.first), read_si(max_a_, setup_.first));
-        const double first_max  = ordered_max(read_si(min_a_, setup_.first), read_si(max_a_, setup_.first));
-        const double second_min = ordered_min(read_si(min_b_, setup_.second), read_si(max_b_, setup_.second));
-        const double second_max = ordered_max(read_si(min_b_, setup_.second), read_si(max_b_, setup_.second));
-        draw_surface(sampleSurface(setup_, property, unit, first_min, first_max, second_min, second_max));
+        draw_surface(sampleSurface(setup_, property, unit, setup_.first.si_min, setup_.first.si_max,
+                                   setup_.second.si_min, setup_.second.si_max));
     }
     else {
         const bool vary_first = !setup_.pair || vary_->currentIndex() <= 0;
@@ -231,10 +329,13 @@ void PlotDialog::build() {
         const Axis& held      = vary_first ? setup_.second : setup_.first;
         QDoubleSpinBox* min_spin = vary_first || !setup_.pair ? min_a_ : min_b_;
         QDoubleSpinBox* max_spin = vary_first || !setup_.pair ? max_a_ : max_b_;
-        const double vary_min    = ordered_min(read_si(min_spin, moving), read_si(max_spin, moving));
-        const double vary_max    = ordered_max(read_si(min_spin, moving), read_si(max_spin, moving));
-        const double fixed       = setup_.pair ? read_si(fixed_, held) : moving.si;
-        draw_line(sampleLine(setup_, property, unit, vary_first, fixed, vary_min, vary_max));
+        const double view_lo = ordered_min(read_si(min_spin, moving), read_si(max_spin, moving));
+        const double view_hi = ordered_max(read_si(min_spin, moving), read_si(max_spin, moving));
+        const double fixed   = setup_.pair ? read_si(fixed_, held) : moving.si;
+        const double shown_lo = units::from_si(moving.quantity, moving.unit, view_lo);
+        const double shown_hi = units::from_si(moving.quantity, moving.unit, view_hi);
+        draw_line(sampleLine(setup_, property, unit, vary_first, fixed, moving.si_min, moving.si_max),
+                  std::min(shown_lo, shown_hi), std::max(shown_lo, shown_hi));
     }
     QApplication::restoreOverrideCursor();
 }

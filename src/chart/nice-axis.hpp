@@ -214,4 +214,48 @@ inline void suppress_sign_noise(double& min_v, double& max_v) noexcept {
     }
     return width < 1 ? 1 : width;
 }
+
+// Fixed digits while the labels stay short. Scientific when the fixed form is a long
+// integer (100000 and above) or a string of leading zeros (below 0.001), and only when
+// the exponent still leaves the tick step visible.
+struct AxisLabel {
+    bool scientific = false;
+    int precision   = 0;
+    int width       = 0;
+};
+
+[[nodiscard]] inline int exponent_of(double value) noexcept {
+    if (!(value > 0.0) || !std::isfinite(value)) {
+        return 0;
+    }
+    return static_cast<int>(std::floor(std::log10(value)));
+}
+
+[[nodiscard]] inline AxisLabel axisLabel(double lo, double hi, double step) noexcept {
+    AxisLabel label;
+    label.precision = labelDecimals(step);
+    label.width     = labelFieldWidth(lo, hi, step);
+    const double peak = std::max(std::abs(lo), std::abs(hi));
+    if (!(peak > 0.0) || !std::isfinite(peak) || !(step > 0.0) || !std::isfinite(step)) {
+        return label;
+    }
+    const int exp_peak = exponent_of(peak);
+    const int exp_step = exponent_of(step);
+    const double mant  = step / std::pow(10.0, static_cast<double>(exp_step));
+    int significant    = exp_peak - exp_step + 1;
+    if (mant > 2.0000001 && mant < 4.9999999) {
+        ++significant;
+    }
+    const bool awkward = exp_peak >= 5 || exp_peak <= -4;
+    if (!awkward || significant > 6 || significant < 1) {
+        return label;
+    }
+    if (significant < 2) {
+        significant = 2;
+    }
+    label.scientific = true;
+    label.precision  = significant - 1;
+    label.width      = 0;
+    return label;
+}
 }

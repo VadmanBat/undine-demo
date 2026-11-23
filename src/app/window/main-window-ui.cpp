@@ -386,7 +386,20 @@ void MainWindow::build_ui() {
     tabs->setSpacer(spacer);
     regions_tab_ = tabs_->addTab(QStringLiteral("Области"));
     tabs_->setTabToolTip(regions_tab_, QStringLiteral("Области IAPWS-IF97"));
-    root->addWidget(tabs_);
+    auto* nav = new QHBoxLayout;
+    nav->setContentsMargins(0, 0, 0, 0);
+    nav->setSpacing(8);
+    nav->addWidget(tabs_, 1);
+    auto* plot = new QPushButton(QStringLiteral("График"), central);
+    plot->setObjectName(QStringLiteral("plotBtn"));
+    plot->setToolTip(QStringLiteral("График свойства по параметрам этой вкладки"));
+    plot->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
+    connect(plot, &QPushButton::clicked, this, [this] { open_plot(); });
+    connect(tabs_, &QTabBar::currentChanged, plot, [plot](int index) {
+        plot->setEnabled(index != static_cast<int>(QueryMode::Assistant));
+    });
+    nav->addWidget(plot, 0, Qt::AlignVCenter);
+    root->addLayout(nav);
 
     stack_ = new QStackedWidget(central);
     root->addWidget(stack_, 1);
@@ -495,11 +508,6 @@ void MainWindow::build_ui() {
              QStringLiteral("Частные производные при независимых p и h и наклоны кривой насыщения"));
     views_->button(static_cast<int>(TableView::All))->setChecked(true);
     head->addStretch(1);
-    auto* plot = new QPushButton(QStringLiteral("График"), output);
-    plot->setObjectName(QStringLiteral("viewBtn"));
-    plot->setToolTip(QStringLiteral("График свойства по параметрам этой вкладки"));
-    connect(plot, &QPushButton::clicked, this, [this] { open_plot(); });
-    head->addWidget(plot);
     output_layout->addLayout(head);
     results_ = new QTableWidget(output);
     window::arm_table(results_);

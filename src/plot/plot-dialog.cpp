@@ -17,6 +17,7 @@
 #include <QSignalBlocker>
 #include <QStackedWidget>
 #include <QVBoxLayout>
+#include <QWidget>
 
 namespace plot {
 namespace {
@@ -63,6 +64,13 @@ QString short_title(const Axis& axis) {
     return QString::fromUtf8(axis.symbol) + QStringLiteral(", ") + QString::fromUtf8(label);
 }
 
+QLabel* caption(const QString& text, QWidget* parent) {
+    auto* label = new QLabel(text, parent);
+    label->setFixedWidth(100);
+    label->setAlignment(Qt::AlignLeft | Qt::AlignVCenter);
+    return label;
+}
+
 bool near(double left, double right) noexcept {
     const double scale = std::max(1.0, std::max(std::abs(left), std::abs(right)));
     return std::abs(left - right) <= 1e-7 * scale;
@@ -93,8 +101,10 @@ PlotDialog::PlotDialog(QWidget* parent) : QDialog(parent) {
     min_b_       = make_spin(this);
     max_b_       = make_spin(this);
     auto* build  = new QPushButton(QStringLiteral("Построить"), this);
-    build->setObjectName(QStringLiteral("viewBtn"));
-    status_ = new QLabel(QStringLiteral("Задайте границы и постройте график."), this);
+    build->setObjectName(QStringLiteral("plotBtn"));
+    build->setMinimumWidth(128);
+    build->setMinimumHeight(32);
+    status_ = new QLabel(QStringLiteral("Задайте окно и постройте график."), this);
     status_->setWordWrap(true);
     chart_ = new ChartPanel(this);
     stack_ = new QStackedWidget(this);
@@ -103,34 +113,60 @@ PlotDialog::PlotDialog(QWidget* parent) : QDialog(parent) {
     auto* root = new QVBoxLayout(this);
     root->setContentsMargins(12, 12, 12, 12);
     root->setSpacing(8);
-    auto* head = new QHBoxLayout;
-    head->addWidget(new QLabel(QStringLiteral("Свойство"), this));
-    head->addWidget(property_, 1);
-    head->addWidget(unit_);
-    head->addSpacing(12);
-    head->addWidget(flat_);
-    head->addWidget(spatial_);
-    head->addStretch(1);
-    head->addWidget(build);
-    root->addLayout(head);
 
+    auto* property_row = new QHBoxLayout;
+    property_row->setSpacing(8);
+    property_row->addWidget(caption(QStringLiteral("Свойство"), this));
+    property_row->addWidget(property_, 1);
+    property_row->addWidget(unit_);
+    property_row->addSpacing(12);
+    property_row->addWidget(flat_);
+    property_row->addWidget(spatial_);
+    root->addLayout(property_row);
+
+    sweep_row_ = new QWidget(this);
+    auto* sweep = new QHBoxLayout(sweep_row_);
+    sweep->setContentsMargins(0, 0, 0, 0);
+    sweep->setSpacing(8);
+    sweep->addWidget(caption(QStringLiteral("Ось"), sweep_row_));
+    sweep->addWidget(vary_);
+    sweep->addSpacing(8);
+    sweep->addWidget(fixed_label_);
+    sweep->addWidget(fixed_);
+    sweep->addStretch(1);
+    root->addWidget(sweep_row_);
+
+    window_box_ = new QWidget(this);
+    window_box_->setToolTip(
+        QStringLiteral("Начальный масштаб. Кривая посчитана на всём допустимом диапазоне, график можно сдвигать."));
+    auto* window = new QHBoxLayout(window_box_);
+    window->setContentsMargins(0, 0, 0, 0);
+    window->setSpacing(8);
+    window->addWidget(caption(QStringLiteral("Окно"), window_box_), 0, Qt::AlignTop);
     auto* grid = new QGridLayout;
+    grid->setContentsMargins(0, 0, 0, 0);
     grid->setHorizontalSpacing(8);
     grid->setVerticalSpacing(6);
-    grid->addWidget(new QLabel(QStringLiteral("Ось"), this), 0, 0);
-    grid->addWidget(vary_, 0, 1);
-    grid->addWidget(fixed_label_, 0, 2);
-    grid->addWidget(fixed_, 0, 3);
-    grid->addWidget(range_a_, 1, 0, 1, 2);
-    grid->addWidget(min_a_, 1, 2);
-    grid->addWidget(to_a_, 1, 3);
-    grid->addWidget(max_a_, 1, 4);
-    grid->addWidget(range_b_, 2, 0, 1, 2);
-    grid->addWidget(min_b_, 2, 2);
-    grid->addWidget(to_b_, 2, 3);
-    grid->addWidget(max_b_, 2, 4);
+    grid->addWidget(range_a_, 0, 0);
+    grid->addWidget(min_a_, 0, 1);
+    grid->addWidget(to_a_, 0, 2);
+    grid->addWidget(max_a_, 0, 3);
+    grid->addWidget(range_b_, 1, 0);
+    grid->addWidget(min_b_, 1, 1);
+    grid->addWidget(to_b_, 1, 2);
+    grid->addWidget(max_b_, 1, 3);
     grid->setColumnStretch(4, 1);
-    root->addLayout(grid);
+    window->addLayout(grid, 1);
+    root->addWidget(window_box_);
+
+    domain_hint_ = new QLabel(this);
+    domain_hint_->setWordWrap(true);
+    domain_hint_->setStyleSheet(QStringLiteral("color: #8ea0b5;"));
+    auto* action = new QHBoxLayout;
+    action->setSpacing(12);
+    action->addWidget(domain_hint_, 1);
+    action->addWidget(build, 0, Qt::AlignVCenter);
+    root->addLayout(action);
     root->addWidget(status_);
     root->addWidget(stack_, 1);
 
@@ -229,15 +265,14 @@ void PlotDialog::track_fixed() {
 }
 
 void PlotDialog::show_fields() {
-    const bool spatial = setup_.pair && spatial_->isChecked();
+    const bool spatial    = setup_.pair && spatial_->isChecked();
     const bool vary_first = vary_->currentIndex() <= 0;
     spatial_->setEnabled(setup_.pair);
     spatial_->setToolTip(setup_.pair ? QString() : QStringLiteral("На этой вкладке один параметр — только кривая."));
-    vary_->setVisible(setup_.pair && !spatial);
-    fixed_label_->setVisible(setup_.pair && !spatial);
-    fixed_->setVisible(setup_.pair && !spatial);
-    const bool show_a = !setup_.pair || vary_first || spatial;
-    const bool show_b = setup_.pair && (!vary_first || spatial);
+    sweep_row_->setVisible(setup_.pair && !spatial);
+    window_box_->setVisible(!spatial);
+    const bool show_a = !spatial && (!setup_.pair || vary_first);
+    const bool show_b = !spatial && setup_.pair && !vary_first;
     range_a_->setVisible(show_a);
     to_a_->setVisible(show_a);
     min_a_->setVisible(show_a);
@@ -246,12 +281,15 @@ void PlotDialog::show_fields() {
     to_b_->setVisible(show_b);
     min_b_->setVisible(show_b);
     max_b_->setVisible(show_b);
-    range_a_->setText(short_title(setup_.first) + QStringLiteral(" от"));
+    range_a_->setText(short_title(setup_.first));
     if (setup_.pair) {
-        range_b_->setText(short_title(setup_.second) + QStringLiteral(" от"));
+        range_b_->setText(short_title(setup_.second));
         const Axis& held = vary_first ? setup_.second : setup_.first;
         fixed_label_->setText(QString::fromUtf8(held.symbol) + QStringLiteral(" ="));
     }
+    domain_hint_->setText(
+        spatial ? QStringLiteral("Поверхность считается по всей области определения.")
+                : QStringLiteral("Кривая считается по всему допустимому диапазону. Окно — начальный вид."));
 }
 
 void PlotDialog::setSetup(const Setup& setup) {
@@ -282,7 +320,7 @@ void PlotDialog::setSetup(const Setup& setup) {
     apply_defaults();
     chart_->clearCurves();
     chart_->setChartTitle(QString());
-    status_->setText(QStringLiteral("Задайте границы и постройте график."));
+    status_->setText(QStringLiteral("Задайте окно и постройте график."));
     stack_->setCurrentWidget(chart_);
     show_fields();
 }

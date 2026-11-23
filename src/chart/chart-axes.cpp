@@ -16,6 +16,16 @@
 #include <QValueAxis>
 
 namespace chart_utils {
+QString axisLabelFormat(double lo, double hi, double step) {
+    const AxisLabel label = axisLabel(lo, hi, step);
+    if (label.scientific) {
+        // "%.Ne" matches both printf and Qt's localized label matcher. No field width.
+        return QStringLiteral("%.") + QString::number(label.precision) + QLatin1Char('e');
+    }
+    return QLatin1Char('%') + QString::number(label.width) + QLatin1Char('.') +
+           QString::number(label.precision) + QLatin1Char('f');
+}
+
 namespace {
 [[nodiscard]] bool is_guide(const QAbstractSeries* series) {
     return series != nullptr &&
@@ -61,8 +71,7 @@ QLineSeries* ensure_guide(QChart* chart, const char* name) {
 }
 
 [[nodiscard]] QString label_format(double lo, double hi, double step) {
-    return QLatin1Char('%') + QString::number(labelFieldWidth(lo, hi, step)) + QLatin1Char('.') +
-           QString::number(labelDecimals(step)) + QLatin1Char('f');
+    return axisLabelFormat(lo, hi, step);
 }
 
 [[nodiscard]] double tick_anchor(double lo, double step) noexcept {
@@ -184,6 +193,32 @@ void removeDataSeries(QChart* chart) {
         }
         chart->removeSeries(series);
         delete series;
+    }
+}
+
+void raiseGuides(QChart* chart) {
+    if (chart == nullptr) {
+        return;
+    }
+    QLineSeries* guides[2] = {nullptr, nullptr};
+    for (QAbstractSeries* series : chart->series()) {
+        if (series->name() == QLatin1String(kHorGuide)) {
+            guides[0] = qobject_cast<QLineSeries*>(series);
+        }
+        else if (series->name() == QLatin1String(kVerGuide)) {
+            guides[1] = qobject_cast<QLineSeries*>(series);
+        }
+    }
+    for (QLineSeries* series : guides) {
+        if (series == nullptr) {
+            continue;
+        }
+        const QPen pen = series->pen();
+        chart->removeSeries(series);
+        chart->addSeries(series);
+        series->setPen(pen);
+        attach(chart, series);
+        hide_legend(chart, series);
     }
 }
 

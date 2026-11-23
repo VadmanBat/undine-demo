@@ -194,6 +194,21 @@ QPushButton#viewBtn:checked {
     border-color: #e7eef6;
 }
 QPushButton#viewBtn:checked:hover { background: #ffffff; color: #12181f; }
+QPushButton#plotBtn {
+    background: #2e4258;
+    color: #e7eef6;
+    border: 1px solid #3d9eea;
+    border-radius: 6px;
+    padding: 6px 14px;
+    font-weight: 600;
+}
+QPushButton#plotBtn:hover { background: #3a5270; }
+QPushButton#plotBtn:pressed { background: #3d9eea; color: #081018; }
+QPushButton#plotBtn:disabled {
+    color: #6d7d90;
+    background: #1a2430;
+    border-color: #2c3a4d;
+}
 QWidget#chatRoot { background: #12181f; border: none; }
 QScrollArea#chatScroll { border: none; background: #12181f; }
 QFrame#userBubble { background: #243447; border: none; border-radius: 18px; }

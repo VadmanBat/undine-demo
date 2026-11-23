@@ -26,6 +26,9 @@ class PlotDialog : public QDialog {
     QRadioButton* flat_       = nullptr;
     QRadioButton* spatial_    = nullptr;
     QComboBox* vary_          = nullptr;
+    QWidget* sweep_row_       = nullptr;
+    QWidget* window_box_      = nullptr;
+    QLabel* domain_hint_      = nullptr;
     QLabel* fixed_label_      = nullptr;
     QDoubleSpinBox* fixed_    = nullptr;
     QLabel* range_a_          = nullptr;
@@ -52,7 +55,7 @@ class PlotDialog : public QDialog {
     void track_fixed();
     void build();
     void ensure_surface();
-    void draw_line(const LinePlot& plot);
+    void draw_line(const LinePlot& plot, double view_x0, double view_x1);
     void draw_surface(const SurfacePlot& plot);
 
 public:

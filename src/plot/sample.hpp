@@ -3,7 +3,9 @@
 
 #include "app/input/query-mode.hpp"
 #include "app/input/units.hpp"
+#include "undine/phase.hpp"
 
+#include <QColor>
 #include <QString>
 #include <utility>
 #include <vector>
@@ -69,8 +71,15 @@ struct Setup {
     Axis second{};
 };
 
+struct PhaseSpan {
+    double x0 = 0;
+    double x1 = 0;
+    undine::Phase phase = undine::Phase::OutOfRange;
+};
+
 struct Curve {
     QString name;
+    QColor color;
     std::vector<std::pair<double, double>> points;
 };
 
@@ -91,6 +100,7 @@ struct LinePlot {
     int finite   = 0;
     std::vector<Curve> curves;
     std::vector<Marker> markers;
+    std::vector<PhaseSpan> phases;
 };
 
 // x is the first parameter (columns), z the second (rows), y the property, row-major. NaN is a hole.
