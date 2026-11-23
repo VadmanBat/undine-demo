@@ -88,17 +88,7 @@ void ChartPanel::setAxisTitles(const QString& title_x, const QString& title_y) {
 
 void ChartPanel::release_bands() {
     for (Band& band : bands_) {
-        if (band.series == nullptr) {
-            continue;
-        }
-        QLineSeries* upper = band.series->upperSeries();
-        QLineSeries* lower = band.series->lowerSeries();
-        if (chart_ != nullptr) {
-            chart_->removeSeries(band.series);
-        }
-        delete band.series;
-        delete upper;
-        delete lower;
+        chart_utils::discardSeries(chart_, band.series);
         band.series = nullptr;
     }
     bands_.clear();

@@ -10,6 +10,7 @@
 #include <utility>
 #include <vector>
 
+class QAbstractSeries;
 class QAreaSeries;
 class QChart;
 class QValueAxis;
@@ -27,6 +28,8 @@ enum class GridMode { Tab, Viewer };
 void createAxes(QChart* chart, const QString& title_x, const QString& title_y);
 void updateAxes(QChart* chart, const Pair& range_x, const Pair& range_y, GridMode mode = GridMode::Tab);
 void updateOriginGuides(QChart* chart, const Pair& range_x, const Pair& range_y);
+// QAreaSeries does not own its boundary lines. They are deleted with the series.
+void discardSeries(QChart* chart, QAbstractSeries* series);
 void removeDataSeries(QChart* chart);
 
 void addLine(QChart* chart, const VecPair& points, const QString& name, std::size_t color, bool legend);

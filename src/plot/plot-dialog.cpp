@@ -270,9 +270,12 @@ void PlotDialog::show_fields() {
     spatial_->setEnabled(setup_.pair);
     spatial_->setToolTip(setup_.pair ? QString() : QStringLiteral("На этой вкладке один параметр — только кривая."));
     sweep_row_->setVisible(setup_.pair && !spatial);
-    window_box_->setVisible(!spatial);
-    const bool show_a = !spatial && (!setup_.pair || vary_first);
-    const bool show_b = !spatial && setup_.pair && !vary_first;
+    window_box_->setVisible(true);
+    window_box_->setToolTip(spatial ? QStringLiteral("Границы поверхности.")
+                                    : QStringLiteral("Начальный масштаб. Кривая посчитана на всём допустимом "
+                                                      "диапазоне, график можно сдвигать."));
+    const bool show_a = spatial || !setup_.pair || vary_first;
+    const bool show_b = setup_.pair && (spatial || !vary_first);
     range_a_->setVisible(show_a);
     to_a_->setVisible(show_a);
     min_a_->setVisible(show_a);
@@ -288,7 +291,7 @@ void PlotDialog::show_fields() {
         fixed_label_->setText(QString::fromUtf8(held.symbol) + QStringLiteral(" ="));
     }
     domain_hint_->setText(
-        spatial ? QStringLiteral("Поверхность считается по всей области определения.")
+        spatial ? QStringLiteral("Поверхность считается в заданном окне.")
                 : QStringLiteral("Кривая считается по всему допустимому диапазону. Окно — начальный вид."));
 }
 

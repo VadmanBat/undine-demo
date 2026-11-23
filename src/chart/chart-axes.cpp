@@ -7,6 +7,7 @@
 #include <cmath>
 #include <limits>
 #include <QAbstractSeries>
+#include <QAreaSeries>
 #include <QChart>
 #include <QPen>
 #include <QLegend>
@@ -182,6 +183,24 @@ void updateOriginGuides(QChart* chart, const Pair& range_x, const Pair& range_y)
     hide_legend(chart, vertical);
 }
 
+void discardSeries(QChart* chart, QAbstractSeries* series) {
+    if (series == nullptr) {
+        return;
+    }
+    QLineSeries* upper = nullptr;
+    QLineSeries* lower = nullptr;
+    if (auto* area = qobject_cast<QAreaSeries*>(series)) {
+        upper = area->upperSeries();
+        lower = area->lowerSeries();
+    }
+    if (chart != nullptr) {
+        chart->removeSeries(series);
+    }
+    delete series;
+    delete upper;
+    delete lower;
+}
+
 void removeDataSeries(QChart* chart) {
     if (chart == nullptr) {
         return;
@@ -191,8 +210,7 @@ void removeDataSeries(QChart* chart) {
         if (is_guide(series)) {
             continue;
         }
-        chart->removeSeries(series);
-        delete series;
+        discardSeries(chart, series);
     }
 }
 

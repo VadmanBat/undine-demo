@@ -1,9 +1,18 @@
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+
 #include "ai/exam/ai-exam.hpp"
 #include "ai/exam/trace-export.hpp"
 #include "ai/model/llama-session.hpp"
 #include "ai/tools/water-tools.hpp"
 #include "app/window/main-window.hpp"
 
+#include <cstdio>
 #include <iostream>
 #include <QApplication>
 #include <QCoreApplication>
@@ -16,7 +25,40 @@
 #include <QTranslator>
 #include <string>
 
+namespace {
+// Оконная подсистема не создаёт консоль. Если stdout уже труба или файл, его не трогаем.
+// Иначе пишем в консоль процесса, из которого запустили команду.
+[[nodiscard]] bool std_handle_ready(DWORD kind) noexcept {
+    const HANDLE handle = GetStdHandle(kind);
+    if (handle == nullptr || handle == INVALID_HANDLE_VALUE) {
+        return false;
+    }
+    return GetFileType(handle) != FILE_TYPE_UNKNOWN;
+}
+
+void bind_parent_console() {
+    if (std_handle_ready(STD_OUTPUT_HANDLE)) {
+        return;
+    }
+    if (AttachConsole(ATTACH_PARENT_PROCESS) == 0) {
+        return;
+    }
+    FILE* reopened = nullptr;
+    freopen_s(&reopened, "CONOUT$", "w", stdout);
+    freopen_s(&reopened, "CONOUT$", "w", stderr);
+    if (!std_handle_ready(STD_INPUT_HANDLE)) {
+        freopen_s(&reopened, "CONIN$", "r", stdin);
+    }
+    std::cout.clear();
+    std::cerr.clear();
+    std::cin.clear();
+}
+}
+
 int main(int argc, char* argv[]) {
+    if (argc > 1) {
+        bind_parent_console();
+    }
     if (argc > 1 && std::string(argv[1]) == "--export-traces") {
         QCoreApplication application(argc, argv);
         const QString path =

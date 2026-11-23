@@ -300,8 +300,7 @@ void PlotDialog::draw_surface(const SurfacePlot& plot) {
         array->append(line);
     }
     series_->dataProxy()->resetArray(array);
-    QString text = QStringLiteral(
-                       "Узлов: %1 по всей области. Пустые клетки — вне области. Левая кнопка вращает, колесо приближает.")
+    QString text = QStringLiteral("Узлов: %1. Пустые клетки — вне области. Левая кнопка вращает, колесо приближает.")
                        .arg(plot.finite);
     if (height.pinned) {
         text += QStringLiteral(" Высота показывает основной разброс, крайние значения прижаты к границе.");
@@ -320,8 +319,11 @@ void PlotDialog::build() {
     const bool spatial      = setup_.pair && spatial_->isChecked();
     QApplication::setOverrideCursor(Qt::WaitCursor);
     if (spatial) {
-        draw_surface(sampleSurface(setup_, property, unit, setup_.first.si_min, setup_.first.si_max,
-                                   setup_.second.si_min, setup_.second.si_max));
+        const double first_min  = ordered_min(read_si(min_a_, setup_.first), read_si(max_a_, setup_.first));
+        const double first_max  = ordered_max(read_si(min_a_, setup_.first), read_si(max_a_, setup_.first));
+        const double second_min = ordered_min(read_si(min_b_, setup_.second), read_si(max_b_, setup_.second));
+        const double second_max = ordered_max(read_si(min_b_, setup_.second), read_si(max_b_, setup_.second));
+        draw_surface(sampleSurface(setup_, property, unit, first_min, first_max, second_min, second_max));
     }
     else {
         const bool vary_first = !setup_.pair || vary_->currentIndex() <= 0;

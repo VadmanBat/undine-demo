@@ -78,19 +78,6 @@ int samples_for(const Axis& moving, QueryMode mode, double lo, double hi) noexce
     return std::max(base, 801);
 }
 
-int grid_side(const Setup& setup, double first_min, double first_max, double second_min, double second_max) noexcept {
-    const int base             = grid_count(setup.mode);
-    const double first_domain  = setup.first.si_max - setup.first.si_min;
-    const double second_domain = setup.second.si_max - setup.second.si_min;
-    const double first_span    = first_max - first_min;
-    const double second_span   = second_max - second_min;
-    if (!(first_domain > 0.0) || !(second_domain > 0.0) || first_span < 0.8 * first_domain ||
-        second_span < 0.8 * second_domain) {
-        return base;
-    }
-    return setup.mode == QueryMode::PressureTemperature ? 49 : 33;
-}
-
 double clamp_quality(double quality) noexcept {
     if (quality < 0.0) {
         return 0.0;
@@ -418,7 +405,9 @@ SurfacePlot sampleSurface(const Setup& setup, Property property, int property_un
     if (!setup.pair || !(first_max > first_min) || !(second_max > second_min)) {
         return plot;
     }
-    const int count = grid_side(setup, first_min, first_max, second_min, second_max);
+    // The caller passes the window. A denser mesh over the whole domain makes
+    // inverse solves scan mostly invalid states, so the side stays at grid_count.
+    const int count = grid_count(setup.mode);
     plot.x.resize(static_cast<std::size_t>(count));
     plot.z.resize(static_cast<std::size_t>(count));
     plot.y.assign(static_cast<std::size_t>(count * count), missing());
