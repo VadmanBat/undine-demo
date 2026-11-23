@@ -8,6 +8,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
+#include <QLineF>
 #include <QPainter>
 #include <QPainterPath>
 #include <QVector>
@@ -108,6 +110,112 @@ void fill_region(QPainter& painter, const QPolygonF& polygon, int region, bool h
     painter.setPen(hot ? QPen(color.lighter(145), 2.0) : Qt::NoPen);
     painter.setBrush(color);
     painter.drawPolygon(polygon);
+}
+
+[[nodiscard]] QPointF polygon_center(const QPolygonF& polygon) {
+    double twice = 0;
+    double sx    = 0;
+    double sy    = 0;
+    const int count = polygon.size();
+    if (count == 0) {
+        return {};
+    }
+    for (int index = 0; index < count; ++index) {
+        const QPointF left  = polygon[index];
+        const QPointF right = polygon[(index + 1) % count];
+        const double cross  = left.x() * right.y() - right.x() * left.y();
+        twice += cross;
+        sx += (left.x() + right.x()) * cross;
+        sy += (left.y() + right.y()) * cross;
+    }
+    if (!(std::abs(twice) > 1.0)) {
+        return polygon.boundingRect().center();
+    }
+    const QPointF center(sx / (3.0 * twice), sy / (3.0 * twice));
+    if (polygon.containsPoint(center, Qt::OddEvenFill)) {
+        return center;
+    }
+    const QRectF box = polygon.boundingRect();
+    QPointF best     = polygon.front();
+    double best_gap  = std::numeric_limits<double>::infinity();
+    constexpr int cells = 40;
+    for (int row = 0; row < cells; ++row) {
+        for (int column = 0; column < cells; ++column) {
+            const QPointF point(box.left() + (column + 0.5) / cells * box.width(),
+                                box.top() + (row + 0.5) / cells * box.height());
+            if (!polygon.containsPoint(point, Qt::OddEvenFill)) {
+                continue;
+            }
+            const double dx  = point.x() - center.x();
+            const double dy  = point.y() - center.y();
+            const double gap = dx * dx + dy * dy;
+            if (gap < best_gap) {
+                best_gap = gap;
+                best     = point;
+            }
+        }
+    }
+    return best;
+}
+
+[[nodiscard]] QPointF along_curve(const QPolygonF& curve, double fraction) {
+    if (curve.isEmpty()) {
+        return {};
+    }
+    double length = 0;
+    for (int index = 1; index < curve.size(); ++index) {
+        length += QLineF(curve[index - 1], curve[index]).length();
+    }
+    const double target = std::clamp(fraction, 0.0, 1.0) * length;
+    double walked       = 0;
+    for (int index = 1; index < curve.size(); ++index) {
+        const QLineF segment(curve[index - 1], curve[index]);
+        const double span = segment.length();
+        if (walked + span >= target || index + 1 == curve.size()) {
+            const double part = span > 0.0 ? std::clamp((target - walked) / span, 0.0, 1.0) : 0.0;
+            return segment.pointAt(part);
+        }
+        walked += span;
+    }
+    return curve.back();
+}
+
+// The low-pressure half of the saturation curve lies on the bottom axis. Keep the
+// disc inside the frame, as close to the middle of the curve as that allows.
+[[nodiscard]] QPointF saturation_badge(const QPolygonF& curve, const QRectF& plot) {
+    constexpr double radius = 13.0;
+    const QRectF room       = plot.adjusted(radius, radius, -radius, -radius);
+    const QPointF middle    = along_curve(curve, 0.5);
+    if (curve.size() < 2 || room.contains(middle)) {
+        return middle;
+    }
+    double length = 0;
+    for (int index = 1; index < curve.size(); ++index) {
+        length += QLineF(curve[index - 1], curve[index]).length();
+    }
+    const double middle_at = 0.5 * length;
+    QPointF best           = middle;
+    double best_gap        = std::numeric_limits<double>::infinity();
+    double walked          = 0;
+    for (int index = 1; index < curve.size(); ++index) {
+        const QLineF segment(curve[index - 1], curve[index]);
+        const double span    = segment.length();
+        const int samples    = std::max(1, static_cast<int>(std::ceil(span / 4.0)));
+        for (int sample = 1; sample <= samples; ++sample) {
+            const double part  = static_cast<double>(sample) / samples;
+            const QPointF point = segment.pointAt(part);
+            if (!room.contains(point)) {
+                continue;
+            }
+            const double gap = std::abs(walked + span * part - middle_at);
+            if (gap < best_gap) {
+                best_gap = gap;
+                best     = point;
+            }
+        }
+        walked += span;
+    }
+    return best;
 }
 
 void badge(QPainter& painter, const QPointF& center, const QString& text) {
@@ -252,12 +360,11 @@ void paintChart(QPainter& painter, const QSize& size, const Place& place) {
     painter.drawText(QRectF(map.high.right() - 52, map.high.bottom() + 18, 56, 16), Qt::AlignRight | Qt::AlignTop,
                      QStringLiteral("T, °C"));
 
-    badge(painter, map.main_at(160.0 + 273.15, 60.0e6), QStringLiteral("1"));
-    badge(painter, map.main_at(500.0 + 273.15, 8.0e6), QStringLiteral("2"));
-    badge(painter, map.main_at(470.0 + 273.15, 70.0e6), QStringLiteral("3"));
-    badge(painter, map.high_at(1400.0 + 273.15, 20.0e6), QStringLiteral("5"));
-    const QPointF sat_label = map.main_at(250.0 + 273.15, saturation_at(250.0 + 273.15));
-    badge(painter, sat_label + QPointF(0, 22), QStringLiteral("4"));
+    badge(painter, polygon_center(region1), QStringLiteral("1"));
+    badge(painter, polygon_center(region2), QStringLiteral("2"));
+    badge(painter, polygon_center(region3), QStringLiteral("3"));
+    badge(painter, polygon_center(region5), QStringLiteral("5"));
+    badge(painter, saturation_badge(saturation, map.main), QStringLiteral("4"));
 
     const QPointF critical = map.main_at(T_CRIT, undine::CRITICAL_PRESSURE);
     painter.setPen(QPen(QColor(QStringLiteral("#f4fbff")), 1.4));

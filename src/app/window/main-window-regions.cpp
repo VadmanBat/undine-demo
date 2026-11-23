@@ -8,14 +8,17 @@
 #include <algorithm>
 #include <cmath>
 #include <QBrush>
+#include <QEvent>
 #include <QFrame>
 #include <QHeaderView>
 #include <QPainter>
+#include <QScrollBar>
 #include <QStackedWidget>
 #include <QStyle>
 #include <QStyledItemDelegate>
 #include <QTableWidget>
 #include <QTextDocument>
+#include <QTimer>
 #include <QVBoxLayout>
 
 namespace {
@@ -177,6 +180,43 @@ void put_cell(QTableWidget* table, int row, int column, const QString& text, con
     }
     table->setItem(row, column, item);
 }
+
+void fit_region_table(QTableWidget* table) {
+    if (table == nullptr || table->viewport()->width() < 48) {
+        return;
+    }
+    table->resizeRowsToContents();
+    int height = table->horizontalHeader()->height() + table->verticalHeader()->length() + table->frameWidth() * 2;
+    if (table->horizontalScrollBar()->isVisible()) {
+        height += table->horizontalScrollBar()->height();
+    }
+    if (table->height() != height) {
+        table->setFixedHeight(height);
+    }
+}
+
+class RegionTableFit : public QObject {
+    QTableWidget* table_;
+    bool pending_ = false;
+    bool fitting_ = false;
+
+public:
+    explicit RegionTableFit(QTableWidget* table) : QObject(table), table_(table) {}
+
+protected:
+    bool eventFilter(QObject* watched, QEvent* event) override {
+        if (watched == table_ && event->type() == QEvent::Resize && !fitting_ && !pending_) {
+            pending_ = true;
+            QTimer::singleShot(0, this, [this] {
+                pending_ = false;
+                fitting_ = true;
+                fit_region_table(table_);
+                fitting_ = false;
+            });
+        }
+        return QObject::eventFilter(watched, event);
+    }
+};
 }
 
 QWidget* MainWindow::build_regions() {
@@ -186,12 +226,13 @@ QWidget* MainWindow::build_regions() {
 
     auto* frame = new QFrame(page);
     frame->setObjectName(QStringLiteral("panel"));
+    frame->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
     auto* inner = new QVBoxLayout(frame);
     inner->setContentsMargins(8, 8, 8, 8);
     inner->setSpacing(8);
 
     region_chart_ = new plot::RegionChart(frame);
-    inner->addWidget(region_chart_, 3);
+    inner->addWidget(region_chart_, 1);
 
     regions_ = new QTableWidget(frame);
     window::arm_table(regions_);
@@ -199,6 +240,8 @@ QWidget* MainWindow::build_regions() {
     regions_->setWordWrap(true);
     regions_->setFocusPolicy(Qt::ClickFocus);
     regions_->setAlternatingRowColors(true);
+    regions_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+    regions_->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     regions_->verticalHeader()->setVisible(false);
     regions_->verticalHeader()->setMinimumSectionSize(36);
     regions_->setColumnCount(5);
@@ -229,9 +272,15 @@ QWidget* MainWindow::build_regions() {
         }
         put_cell(regions_, row, 4, QString::fromUtf8(line.equation));
     }
-    inner->addWidget(regions_, 2);
-    layout->addWidget(frame);
+    auto* fit = new RegionTableFit(regions_);
+    regions_->installEventFilter(fit);
+    inner->addWidget(regions_, 0);
+    layout->addWidget(frame, 1);
     return page;
+}
+
+void MainWindow::fit_regions() {
+    fit_region_table(regions_);
 }
 
 void MainWindow::mark_regions() {

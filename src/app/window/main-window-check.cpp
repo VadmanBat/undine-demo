@@ -20,6 +20,7 @@
 #include <QComboBox>
 #include <QDoubleSpinBox>
 #include <QGuiApplication>
+#include <QHeaderView>
 #include <QImage>
 #include <QJsonDocument>
 #include <QLabel>
@@ -239,6 +240,43 @@ bool MainWindow::selfCheck() {
         std::cout << "sample line " << sampled.finite << "\n";
         return false;
     }
+    {
+        const double pressure = 0.1e6;
+        const undine::Saturation saturation = undine::if97::saturationAtPressure(pressure);
+        plot::Setup setup;
+        setup.mode             = QueryMode::PressureEnthalpy;
+        setup.pair             = true;
+        setup.first.quantity   = units::Quantity::Plain;
+        setup.second.quantity  = units::Quantity::Plain;
+        const double vary_min  = saturation.liquid.enthalpy - 150000.0;
+        const double vary_max  = saturation.vapor.enthalpy + 150000.0;
+        const plot::LinePlot temperature =
+            plot::sampleLine(setup, plot::Property::Temperature, 0, false, pressure, vary_min, vary_max);
+        const plot::LinePlot stepped =
+            plot::sampleLine(setup, plot::Property::DTDh, 0, false, pressure, vary_min, vary_max);
+        const auto on_step = [&](double enthalpy) {
+            for (const plot::Curve& curve : stepped.curves) {
+                for (std::size_t index = 1; index < curve.points.size(); ++index) {
+                    const auto& left  = curve.points[index - 1];
+                    const auto& right = curve.points[index];
+                    if (left.first != right.first || std::abs(left.first - enthalpy) > 1.0) {
+                        continue;
+                    }
+                    const double low  = std::min(left.second, right.second);
+                    const double high = std::max(left.second, right.second);
+                    if (low <= 1.0e-8 && high > 1.0e-4) {
+                        return true;
+                    }
+                }
+            }
+            return false;
+        };
+        if (temperature.finite != 81 || stepped.finite != 85 || !on_step(saturation.liquid.enthalpy) ||
+            !on_step(saturation.vapor.enthalpy)) {
+            std::cout << "phase step T " << temperature.finite << " dTdh " << stepped.finite << "\n";
+            return false;
+        }
+    }
 
     tabs_->setCurrentIndex(static_cast<int>(QueryMode::SaturationPressure));
     recompute();
@@ -291,6 +329,22 @@ bool MainWindow::selfCheck() {
     const int saturation           = tank_height(QueryMode::SaturationPressure);
     if (pressure_temperature < 120 || pressure_temperature != enthalpy_entropy || pressure_temperature != saturation) {
         std::cout << "vessel height " << pressure_temperature << " " << enthalpy_entropy << " " << saturation << "\n";
+        return false;
+    }
+    tabs_->setCurrentIndex(regions_tab_);
+    QGuiApplication::processEvents();
+    int region_rows = regions_->horizontalHeader()->height() + regions_->frameWidth() * 2;
+    for (int row = 0; row < regions_->rowCount(); ++row) {
+        region_rows += regions_->rowHeight(row);
+    }
+    const int chart_top    = region_chart_->mapTo(regions_page_, QPoint(0, 0)).y();
+    const int table_top    = regions_->mapTo(regions_page_, QPoint(0, 0)).y();
+    const int table_bottom = table_top + regions_->height();
+    if (std::abs(regions_->height() - region_rows) > 4 || region_chart_->height() < 280 ||
+        table_top < chart_top + region_chart_->height() || regions_page_->height() - table_bottom > 16) {
+        std::cout << "regions layout chart " << region_chart_->height() << " table " << regions_->height() << "/"
+                  << region_rows << " at " << table_top << ".." << table_bottom << " page " << regions_page_->height()
+                  << "\n";
         return false;
     }
     if (cell_text(regions_, 1, 3).contains(QStringLiteral("B23")) ||

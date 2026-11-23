@@ -395,7 +395,7 @@ void MainWindow::apply_mode() {
     const int index = tabs_->currentIndex();
     if (index == regions_tab_) {
         stack_->setCurrentWidget(regions_page_);
-        QTimer::singleShot(0, regions_, [this] { regions_->resizeRowsToContents(); });
+        QTimer::singleShot(0, regions_, [this] { fit_regions(); });
         return;
     }
     if (explain_ != nullptr && index == static_cast<int>(QueryMode::Assistant)) {

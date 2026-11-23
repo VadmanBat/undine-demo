@@ -112,6 +112,7 @@ class MainWindow : public QMainWindow {
     void place_derivative_labels(int first_row);
     void rebuild_derivatives();
     void refill_derivatives(int first_row);
+    void fit_regions();
     void mark_regions();
     void show_margins();
     void tune_spin(QDoubleSpinBox* spin, units::Quantity quantity, int unit, double si);
