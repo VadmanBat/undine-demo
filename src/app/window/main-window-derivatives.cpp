@@ -2,7 +2,7 @@
 
 #include "app/table/window-format.hpp"
 #include "app/window/main-window.hpp"
-#include "undine/derivatives.hpp"
+#include "undine/fields.hpp"
 #include "undine/if97.hpp"
 
 #include <cmath>
@@ -33,7 +33,8 @@ constexpr Line LINES[] = {
     {"(dρ/dT)_нас", "Производная плотности по температуре насыщения", "кг/(м³·К)"},
 };
 
-double value_of(const undine::Derivatives& value, int row) {
+double value_of(const undine::State& state, const undine::Derivatives& slopes, int row) {
+    const undine::Properties value{state, slopes};
     switch (row) {
         case 0:
             return value.drho_dp_h;
@@ -180,11 +181,11 @@ void MainWindow::refill_derivatives(int first_row) {
         const QString tip = QString::fromUtf8(LINES[row].tip);
         const int line    = row - PH_DERIVATIVE_ROWS;
         const double primary_value =
-            row < PH_DERIVATIVE_ROWS ? value_of(primary_slopes, row) : saturation_line(primary, slope, line);
+            row < PH_DERIVATIVE_ROWS ? value_of(primary, primary_slopes, row) : saturation_line(primary, slope, line);
         put_text(results_, first_row + row, 1, format_derivative(primary_value), tip);
         if (saturation_view_) {
-            const double secondary_value =
-                row < PH_DERIVATIVE_ROWS ? value_of(secondary_slopes, row) : saturation_line(secondary, slope, line);
+            const double secondary_value = row < PH_DERIVATIVE_ROWS ? value_of(secondary, secondary_slopes, row)
+                                                                    : saturation_line(secondary, slope, line);
             put_text(results_, first_row + row, 2, format_derivative(secondary_value), tip);
         }
     }

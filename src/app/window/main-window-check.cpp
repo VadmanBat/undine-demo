@@ -7,7 +7,7 @@
 #include "plot/region-chart.hpp"
 #include "plot/sample.hpp"
 #include "undine/constants.hpp"
-#include "undine/derivatives.hpp"
+#include "undine/fields.hpp"
 #include "undine/if97.hpp"
 #include "vessel/view/vessel-view.hpp"
 
@@ -562,7 +562,7 @@ bool MainWindow::selfCheck() {
         results_->columnCount() != 3 || results_->horizontalHeaderItem(0)->text() != QStringLiteral("Производная") ||
         cell_text(results_, 0, 2) != QStringLiteral("кг/(м³·Па)") || volume_row < 0 || !slope_ok ||
         slope_text.contains(QLatin1Char('.')) || !close_enough(slope, expected.dT_dh_p) ||
-        !std::isfinite(expected.dv_dp_h()) ||
+        !std::isfinite(undine::Properties{state_, expected}.dv_dp_h()) ||
         cell_text(results_, row_named(results_, QStringLiteral("(dT/dp)_нас")), 1) != QStringLiteral("—") ||
         cell_text(results_, row_named(results_, QStringLiteral("(dh/dp)_нас")), 1) != QStringLiteral("—")) {
         std::cout << "derivatives " << slope_text.toStdString() << " rows " << results_->rowCount() << "\n";

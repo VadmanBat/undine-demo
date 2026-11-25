@@ -3,7 +3,7 @@
 #include "plot/sample.hpp"
 
 #include "undine/constants.hpp"
-#include "undine/derivatives.hpp"
+#include "undine/fields.hpp"
 #include "undine/if97.hpp"
 
 #include <cmath>
@@ -96,7 +96,7 @@ double ph_derivative(const undine::State& state, int index) {
     if (!std::isfinite(state.density) || !(state.density > 0.0)) {
         return missing();
     }
-    const undine::Derivatives value = undine::if97::derivativesAt(state);
+    const undine::Properties value{state, undine::if97::derivativesAt(state)};
     switch (index) {
         case 0:
             return value.drho_dp_h;
