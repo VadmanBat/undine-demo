@@ -44,6 +44,34 @@ undine itself stays private; this section summarizes what the library does, from
   - `SplineTables` — bicubic Hermite interpolation in (ln p, h). First derivatives are C¹ on single-phase cell faces (jumps at rounding, about 10⁻¹⁶–10⁻¹⁸ relative) and C⁰ across the saturation line, where the derivatives jump as in IF97. On a 400 000-point (p, h) scan, liquid |ΔT| against IF97 was 0.47 µK; the worst two cells at region joints reached 34 mK, where IF97 itself is discontinuous and the spline stays C¹.
 - **Tests.** The current suite is 47 `ctest` tests (36 `unit`, 11 `scan`). The same tests are run on GCC and clang, with and without FMA, and under MinGW-w64. A full-domain scan checks (p, T) → h → T on every grid node, not only a random sample. Mutation checks show that the tests catch deliberately injected errors. Passing tests do not prove the absence of errors.
 
+
+## Comparison with other libraries
+
+A side-by-side measurement of undine **1.0.0** (commit `683a99a`, tag `v1.0.0`) against CoolProp 8.1.0 and freesteam (`fff3a7d`) was taken on 6 December 2026 (MSK): gcc 15.2, `-O3 -march=native`, median of 7 rounds, 8 192 points per set, one virtual machine with background load. Absolute nanoseconds depend on the hardware; ratios travel better. The figures below are for version 1.0.0 — work is under way to speed up the spline on the mixture and the saturation line.
+
+- Pure IF97 $(p,T)$ in undine is 3–9× faster than CoolProp IF97.h and 12–18× faster than freesteam (18× in region 3).
+- The undine spline is the fastest $(p,h)$ and $(p,s)$ path measured: 74–136 ns and 109–252 ns, 3–7× faster than CoolProp `SVDSBTL&IF97`.
+- Inverse $T(p,h)$ is finished to $2\cdot10^{-12}$ of the source point; CoolProp IF97 and freesteam stay at about $8\cdot10^{-5}$ (IAPWS backward equations without a Newton finish).
+- On 8 192 points per set, undine had no failures (exception or NaN) in this run. CoolProp IF97 does not solve $(p,h)$ or $(p,s)$ in region 5.
+- The weak spot in 1.0.0 is the spline on the mixture and saturation: 350–588 ns, no faster than pure IF97. The cache does those calls in 72–90 ns. Pure-IF97 $T_s(p)$ takes 103 ns versus 9 ns in IF97.h, because undine aligns $T_s$ to the last bit on the saturation face.
+
+Times below are ns per call. A dash means the function is not supported.
+
+| Query | undine IF97 | undine cache | undine spline | CoolProp IF97.h | CoolProp SVDSBTL | freesteam |
+|-------------------:|-------------:|--------------:|----------------:|-----------------:|----------:|
+| $(p,T)$ liquid | 118 | 162 | 180 | 870 | 459 | 1 363 |
+| $(p,T)$ region 3 | 344 | 118 | 131 | 6 276 | 414 | 6 200 |
+| $(p,h)$ liquid | 1 157 | 868 | 102 | 7 430 | 476 | 1 513 |
+| $(p,h)$ VVER | 1 453 | 818 | 79 | 8 035 | 396 | 3 710 |
+| $(p,h)$ mixture | 535 | 417 | 350 | 14 955 | 210 | 3 295 |
+| $T_s(p)$ | 103 | 72 | 523 | 9.3 | 48 | 23 |
+
+![Time per call on a log scale, undine 1.0.0 versus CoolProp and freesteam](docs/images/comparison-speed-1.0.0.png)
+
+![Relative error of inverse T(p, h) on a log scale](docs/images/comparison-inverse-1.0.0.png)
+
+The full tables, the method, and published SBTL ratios marked “not our measurement” are in the [undine comparison page](https://github.com/VadmanBat/undine/blob/main/docs/user/comparison.md).
+
 ## AI tab
 
 The AI tab does not compute properties itself. The *problems* profile calls IF97 functions and a catalog of engineering formulas; the *theory* profile first opens a card from the built-in handbook and only then takes a number from the same functions. The reply is checked against the fields of the call. Formulas in `$...$` are rendered in the chat. “New chat” clears the session.
