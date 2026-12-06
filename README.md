@@ -1,55 +1,80 @@
-# Ундина — калькулятор воды и водяного пара
+[English](README.md) | [Русский](README.ru.md)
 
-Окно считает свойства воды и водяного пара по промышленной формулировке IAPWS-IF97, выпуск R7-97(2012). Вязкость — IAPWS 2008, без критической добавки. Теплопроводность — IAPWS 2011, с промышленной критической добавкой. Счёт идёт напрямую через `undine::if97`, без сеточного кэша.
+# Undine Demo
 
-Слева задаются параметры буквами (`P`, `T`, `h`, `s`, `x`), под ними смотровое стекло. Справа таблица свойств. У ввода и у каждой строки результата свой список единиц. По умолчанию давление в МПа, температура в °C, энтальпия в кДж/кг, энтропия в кДж/(кг·К), сухость — доля. Смена единицы пересчитывает показанное число и не меняет физическую величину.
+A Qt 6 desktop calculator for water and steam properties. The numbers come from **undine**, a private C++20 library that implements the industrial formulation IAPWS-IF97 (R7-97, 2012). Viscosity follows IAPWS 2008 (without the critical enhancement); thermal conductivity follows IAPWS 2011 (with the industrial critical enhancement).
 
-Вкладки сверху:
+The window can also start a local [llama.cpp](https://github.com/ggerganov/llama.cpp) `llama-server` and let the model call undine through tools: it does not invent property values, it asks the library.
 
-| Вкладка | Запрос |
-|---------|--------|
+A prebuilt Windows build is planned. Until then you need a local copy of undine to compile the app, plus `llama-server` and a GGUF model that you supply yourself if you want the AI tab.
+
+## What the window does
+
+On the left you enter the arguments (`P`, `T`, `h`, `s`, `x`); under them is a sight-glass view of the state. On the right is a property table. Input and each result row have their own unit list. The default units are MPa, °C, kJ/kg, kJ/(kg·K), and quality as a fraction. Changing a unit converts the displayed number and does not change the physical value.
+
+| Tab | Query |
+|-----|--------|
 | P, T | `if97::at` |
 | P, h | `if97::atPressureEnthalpy` |
 | P, s | `if97::atPressureEntropy` |
 | h, s | `if97::atEnthalpyEntropy` |
 | P, x | `if97::twoPhase` |
-| T, x | насыщение по температуре, затем `twoPhase` |
-| насыщ. P | жидкость и пар на кривой |
-| насыщ. T | жидкость и пар на кривой |
-| ИИ | два профиля: задачи и теория. Точку других вкладок не читает |
+| T, x | saturation in temperature, then `twoPhase` |
+| sat. P | liquid and vapor on the saturation curve |
+| sat. T | liquid and vapor on the saturation curve |
+| AI | two profiles, *problems* and *theory*. It does not read the point from the other tabs |
 
-Старт: 0,1 МПа и 25 °C. Энтальпия и энтропия на старте — от этой же точки. Точка вне области даёт фазу «Вне диапазона» и тире в числах. Область IF97: 273,15…2273,15 К, давление от тройной точки до 100 МПа; выше 1073,15 К давление не больше 50 МПа.
+Startup is 0.1 MPa and 25 °C. A point outside the IF97 domain shows the phase “Out of range” and dashes instead of numbers. The IF97 range is 273.15–2273.15 K, pressure from the triple point up to 100 MPa; above 1073.15 K the pressure is at most 50 MPa.
 
-Внутри 0 < x < 1 теплоёмкости и скорость звука не определены. Вязкость и теплопроводность смеси берутся с кривой насыщения: ветвь, если энтальпия ближе 0,1 кДж/кг к ней, иначе гармоническое среднее по паросодержанию. Поверхностное натяжение есть у насыщения и у смеси. Теплота парообразования — разность энтальпий ветвей при давлении точки. Наклоны вдоль кривой насыщения стоят в листе производных и пусты вне самой кривой: (dT/dp)_нас, (dh/dp)_нас, (dv/dp)_нас, (dh/dT)_нас и (dρ/dT)_нас. На двухфазной изобаре из них заполнен только наклон температуры насыщения.
+Inside 0 < x < 1, heat capacities and the speed of sound are undefined. Mixture viscosity and conductivity are taken from the saturation curve: the nearer branch if the enthalpy is within 0.1 kJ/kg of it, otherwise a harmonic mean in quality. Surface tension is defined on saturation and for the mixture. The heat of vaporization is the difference of the branch enthalpies at the point’s pressure. Slopes along the saturation curve appear on the derivatives sheet and are empty off the curve.
 
-Вкладка «ИИ» не считает сама. Код помощника лежит в `src/ai`. Профиль «Задачи» вызывает функции IF97 и формулы. Профиль «Теория» сначала открывает справочник `lookup`, а число, если оно нужно, берёт той же функцией. Ответ сверяется с полями вызова. Формулы в `$...$` рисуются в ленте чата. «Новый чат» стирает сессию. Иероглифы из потока отбрасываются. Справочник — свои карточки со ссылкой на учебник, не текст книги. Состав базы — в [docs/thermal-hydraulics.md](docs/thermal-hydraulics.md).
+The demo evaluates `undine::if97` directly, without undine’s grid cache.
 
-Как рисуется стекло — в [docs/vessel.md](docs/vessel.md). Уравнения библиотеки — в [документации undine](../undine/docs/reference/README.md).
+How the glass is drawn is described in [docs/vessel.md](docs/vessel.md). The AI formula catalog and its open references are in [docs/thermal-hydraulics.md](docs/thermal-hydraulics.md).
 
-## Сборка и запуск
+## Why undine
 
-CMake 3.21+, C++20, компилятор MSYS2 UCRT64 (`C:/msys64/ucrt64/bin/g++.exe`), Qt 6 Widgets. Пресеты `debug` и `release` — в `CMakePresets.json`. Каталог библиотеки — `UNDINE_ROOT`, по умолчанию `C:/cpp/projects/static-libs/undine`.
+undine itself stays private; this section summarizes what the library does, from its own tests and measurements (not from the demo window). The source is not in this repository.
+
+- **Industrial IAPWS-IF97**, plus IAPWS transport properties, in SI units inside the library (Pa, K, J/kg, …). A request does not throw: a point outside the domain is `Phase::OutOfRange`.
+- **Inverse functions on the forward equation.** IAPWS backward equations for T(p, h) and T(p, s) allow 10–25 mK. undine uses them only as an initial guess and finishes with Newton on the forward equation. On a sample of about 300 000 single-phase states, the measured |ΔT| for T(p, h) is at most 5.8×10⁻¹¹ K (p99 9.1×10⁻¹³ K).
+- **Explicit status** on inverse calls (`Converged`, `MultiplePreimages`, `JointGap`, `Inexact`, `OutOfRange`) instead of a silently wrong number in a gap or at a double preimage.
+- **Two optional fast paths**, besides direct IF97:
+  - `SteamTables` — a bilinear cache. On a single point (measurement v6) f(p, T) is about 3–12× cheaper than pure IF97, and f(p, h) about 8–23×. Against IF97, cache T(p, h) stayed within 2.34 mK on the same sample (p99 0.47 mK). Building the full cache takes about 3.2 s on 8 threads, or about 17.8 s on one core (GCC 15.2, Release, `-march=native`). The cache is C⁰ on cell faces and is not an SBTL implementation; it does not meet the SBTL limits on v, s and w.
+  - `SplineTables` — bicubic Hermite interpolation in (ln p, h). First derivatives are C¹ on single-phase cell faces (jumps at rounding, about 10⁻¹⁶–10⁻¹⁸ relative) and C⁰ across the saturation line, where the derivatives jump as in IF97. On a 400 000-point (p, h) scan, liquid |ΔT| against IF97 was 0.47 µK; the worst two cells at region joints reached 34 mK, where IF97 itself is discontinuous and the spline stays C¹.
+- **Tests.** The current suite is 47 `ctest` tests (36 `unit`, 11 `scan`). The same tests are run on GCC and clang, with and without FMA, and under MinGW-w64. A full-domain scan checks (p, T) → h → T on every grid node, not only a random sample. Mutation checks show that the tests catch deliberately injected errors. Passing tests do not prove the absence of errors.
+
+## AI tab
+
+The AI tab does not compute properties itself. The *problems* profile calls IF97 functions and a catalog of engineering formulas; the *theory* profile first opens a card from the built-in handbook and only then takes a number from the same functions. The reply is checked against the fields of the call. Formulas in `$...$` are rendered in the chat. “New chat” clears the session.
+
+The app looks for a runtime next to the executable or in the source tree:
+
+- `tools/llama/llama-server.exe` — not in the repository (see `.gitignore`)
+- `models/DeepSeek-R1-0528-Qwen3-8B-Q4_K_M.gguf` — you supply this file
+- optional `models/undine-lora.gguf` and `data/deepseek-r1-chat.jinja`
+
+It starts the server on `127.0.0.1` (default port 17831), with no system proxy, and waits up to three minutes for the model to load. Without the server and the GGUF file the rest of the calculator still works; the AI tab reports that they were not found.
+
+## Build
+
+Requirements: CMake 3.21+, C++20, Qt 6 (Widgets, Network, Charts), and a compiler from **MSYS2 UCRT64** (`C:/msys64/ucrt64/bin/g++.exe`). Presets `debug` and `release` are in `CMakePresets.json`; they write to `cmake-build-debug` and `cmake-build-release`. In CLion, pick those presets or an equivalent kit: compiler `g++.exe` from UCRT64, `CMAKE_PREFIX_PATH=C:/msys64/ucrt64`.
+
+undine is not in this repository. Point `UNDINE_ROOT` at a local checkout (the presets default to `C:/cpp/projects/static-libs/undine`):
 
 ```bash
-cmake --preset release
+cmake --preset release -DUNDINE_ROOT=path/to/undine
 cmake --build --preset release
 ```
 
-Отладочная сборка — пресет `debug`, каталог `cmake-build-debug`. Окно: `undine-demo.exe` из каталога сборки. Сборка кладёт Qt DLL рядом с исполняемым файлом.
+The window is `undine-demo.exe` in the build directory. The build copies the Qt DLLs next to it.
 
-Проверка без окна:
+Headless checks (exit code 0 on success):
 
 ```bash
 undine-demo --self-check
-```
-
-Код 0: при 0,1 МПа и 25 °C фаза — жидкость, плотность 900…1100 кг/м³, стекло синее; насыщение по этому давлению даёт жидкость и пар; при 1 МПа и x = 0,4 фаза двухфазная; обратный запрос (P, h) этой жидкости возвращает около 25 °C. Там же проверяются формулы базы: среднелогарифмический напор, мощность насоса, кризис Кутателадзе при 0,1 МПа, Biasi для круглой трубы, Диттус–Боелтер, цикл Ренкина при расширении 1 МПа, x = 0,85 до 0,1 МПа, остаточное тепло, перепад в таблетке и изобарный нагрев 0,8 кг пара при 0,5 МПа, x = 0,7 до 300 °C.
-
-Модель отдельно проверяется так:
-
-```bash
 undine-demo --explain-smoke
 undine-demo --ai-exam
 ```
 
-Код 0: кипение при 0,1 МПа даёт число и не отсылает к ручкам; изоэнтропное расширение 1 МПа, x = 0,85 до 0,1 МПа даёт h₁ около 2475 кДж/кг, x₂ около 0,76 и работу около 337 кДж/кг; теплоотдача Диттуса–Боелтера при 15 МПа, 300 °C, d = 0,01 м и G = 3000 кг/(м²·с) совпадает с базой; изобарный нагрев 0,8 кг пара 0,5 МПа, x = 0,7 до 300 °C даёт v₁ около 0,263 м³/кг, h₂ около 3065 кДж/кг, Q около 759 кДж, ΔU около 655 кДж и L около 104 кДж.
+`--self-check` does not need the language model: at 0.1 MPa and 25 °C the phase is liquid and the density is 900–1100 kg/m³; saturation at that pressure yields liquid and vapor; at 1 MPa and x = 0.4 the phase is two-phase; the inverse (P, h) of that liquid returns about 25 °C. It also checks several catalog formulas (LMTD, pump power, Kutateladze burnout at 0.1 MPa, Biasi for a round tube, Dittus–Boelter, a Rankine expansion, residual heat, a pellet temperature drop, and isobaric heating of steam).
