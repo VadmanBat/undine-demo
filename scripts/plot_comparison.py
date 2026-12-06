@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Графики и таблицы сравнения undine 1.0.0 с CoolProp и freesteam для README демо.
+"""Графики и таблицы сравнения undine 1.1.0 с CoolProp и freesteam для README демо.
 
-Числа читаются из docs/data/comparison-summary-1.0.0.json — копии tools/compare/data/summary-1.0.0.json
+Числа читаются из docs/data/comparison-summary-1.1.0.json — копии tools/compare/data/summary-1.1.0.json
 из репозитория undine (ветка с документацией сравнения). Вписанных руками чисел в скрипте нет.
 
     python3 scripts/plot_comparison.py            # пересобрать оба PNG
@@ -25,7 +25,7 @@ ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "docs" / "images"
 
 # Источник чисел — summary-<версия>.json из undine (tools/compare/data), копия лежит в docs/data.
-SUMMARY = ROOT / "docs" / "data" / "comparison-summary-1.0.0.json"
+SUMMARY = ROOT / "docs" / "data" / "comparison-summary-1.1.0.json"
 
 # (подпись, функция, набор) для столбцов графика скорости
 SPEED_ROWS = [
@@ -172,12 +172,12 @@ def draw_charts(summary: dict):
     style()
     fig, ax = plt.subplots(figsize=(11.2, 5.6))
     grouped_bars(ax, [r[0] for r in SPEED_ROWS], speed_series(summary), "ns per call", 5, 4e4)
-    finish(fig, OUT / "comparison-speed-1.0.0.png", "Time per call, undine 1.0.0 vs CoolProp 8.1.0 and freesteam",
+    finish(fig, OUT / "comparison-speed-1.1.0.png", "Time per call, undine 1.1.0 vs CoolProp 8.1.0 and freesteam",
            caption(summary, True))
 
     fig, ax = plt.subplots(figsize=(11.2, 5.2))
     grouped_bars(ax, ACC_LABELS, accuracy_series(summary), "relative |ΔT| for T(p, h)", 5e-17, 5e-3)
-    finish(fig, OUT / "comparison-inverse-1.0.0.png", "Inverse T(p, h) error vs IF97 in quadruple precision",
+    finish(fig, OUT / "comparison-inverse-1.1.0.png", "Inverse T(p, h) error vs IF97 in quadruple precision",
            caption(summary, False))
 
 

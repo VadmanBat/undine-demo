@@ -20,6 +20,10 @@ TABLE_ROWS = [
     ("T_s(p)", "", "tsat", "SATP"),
 ]
 TABLE_LIBS = ["undine-if97", "undine-cache", "undine-spline", "coolprop-if97h", "coolprop-svdsbtl", "freesteam"]
+MONTHS_RU = ["января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября",
+             "декабря"]
+MONTHS_EN = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
+             "November", "December"]
 ROW_NAMES_RU = {"liquid": "жидкость", "region 3": "обл. 3", "VVER": "ВВЭР", "mixture": "смесь", "": ""}
 
 
@@ -103,22 +107,25 @@ def intro(f: Facts) -> str:
     m = f.s["meta"]
     load = f"{f.num(m['load_min'])}–{f.num(m['load_max'])}"
     points = f.ns(m["points_per_set"])
+    y, mo, d = m["date_msk"].split("-")
+    date_ru = f"{int(d)} {MONTHS_RU[int(mo) - 1]} {y}"
+    date_en = f"{int(d)} {MONTHS_EN[int(mo) - 1]} {y}"
     if f.ru:
-        return (f"Сравнение undine **{m['undine_version']}** (коммит `{m['undine_commit'][:7]}`, тег `{m['undine_tag']}`) с "
-                f"CoolProp 8.1.0 и freesteam (`fff3a7d`) сделано 6 декабря 2026 (МСК). Все библиотеки собраны одинаково "
+        return (f"Сравнение undine **{m['undine_version']}** (не выпущена, код коммита `{m['undine_commit'][:7]}` на основе 1.0.0) с "
+                f"CoolProp 8.1.0 и freesteam (`fff3a7d`) сделано {date_ru} (МСК). Все библиотеки собраны одинаково "
                 f"({m['compiler']}; флаги {m['flags']}); время — медиана {m['rounds']} раундов, раунды чередуют библиотеки, "
                 f"{points} точек на набор, виртуальная машина с фоновой нагрузкой (loadavg {load}). Абсолютные наносекунды "
                 f"зависят от железа; отношения устойчивее. Точность считается против независимого эталона: IF97 (R7-97) в "
                 f"четверной точности, написанного отдельно от undine и сверенного с таблицами R7-97. Цифры — для версии "
-                f"{m['undine_version']}: ускорение сплайна на смеси и линии насыщения ещё в работе.")
-    return (f"A side-by-side measurement of undine **{m['undine_version']}** (commit `{m['undine_commit'][:7]}`, tag "
-            f"`{m['undine_tag']}`) against CoolProp 8.1.0 and freesteam (`fff3a7d`) was taken on 6 December 2026 (MSK). "
+                f"{m['undine_version']}, где смесь на сплайне уже ускорена, а линия насыщения на сплайне — нет.")
+    return (f"A side-by-side measurement of undine **{m['undine_version']}** (not released; code of commit "
+            f"`{m['undine_commit'][:7]}`, based on 1.0.0) against CoolProp 8.1.0 and freesteam (`fff3a7d`) was taken on {date_en} (MSK). "
             f"Every library is built the same way ({m['compiler']}; flags {m['flags']}); time is the median of {m['rounds']} "
             f"rounds that interleave the libraries, {points} points per set, on a virtual machine with background load "
             f"(loadavg {load}). Absolute nanoseconds depend on the hardware; ratios travel better. Accuracy is measured "
             f"against an independent reference: IF97 (R7-97) in quadruple precision, written separately from undine and "
-            f"checked against the R7-97 verification tables. The figures are for version {m['undine_version']}: work is "
-            f"under way to speed up the spline on the mixture and the saturation line.")
+            f"checked against the R7-97 verification tables. The figures are for version {m['undine_version']}, where the "
+            f"spline on the mixture is already sped up and the spline on the saturation line is not.")
 
 
 def bullets(f: Facts) -> list[str]:
@@ -153,8 +160,8 @@ def bullets(f: Facts) -> list[str]:
             f"- CoolProp `BICUBIC&HEOS` с таблицами по умолчанию молча даёт грубые ошибки: плотность $(p,T)$ отличается от "
             f"эталона больше чем на $10^{{-3}}$ у {n_rho} из {n_all} точек (больше 50 % — у {n_half}); $T(p,s)$ в жидкости "
             f"отличается больше чем на 50 % у {n_ps} точек.",
-            f"- Слабое место 1.0.0 — сплайн на смеси и насыщении: {mix[0]} нс для смеси по $(p,x)$ и {mix[2]} нс для "
-            f"насыщения, кэш — {mix[1]} и {mix[3]} нс. $T_s(p)$ у чистого IF97 — {ts[0]} нс против {ts[1]} нс у IF97.h.",
+            f"- Слабое место 1.1.0 — линия насыщения на сплайне: {mix[2]} нс против {mix[3]} нс у кэша; смесь по $(p,x)$ на "
+            f"сплайне — {mix[0]} нс против {mix[1]} нс у кэша. $T_s(p)$ у чистого IF97 — {ts[0]} нс против {ts[1]} нс у IF97.h.",
         ]
     return [
         f"- Pure IF97 $(p,T)$ in undine is {a}× faster than CoolProp IF97.h and {b}× faster than freesteam.",
@@ -168,8 +175,8 @@ def bullets(f: Facts) -> list[str]:
         f"- CoolProp `BICUBIC&HEOS` with default tables silently returns gross errors: $(p,T)$ density differs from the "
         f"reference by more than $10^{{-3}}$ at {n_rho} of {n_all} points (more than 50 % at {n_half}); liquid $T(p,s)$ is "
         f"off by more than 50 % at {n_ps} points.",
-        f"- The weak spot in 1.0.0 is the spline on the mixture and saturation: {mix[0]} ns for the $(p,x)$ mixture and "
-        f"{mix[2]} ns for saturation; the cache needs {mix[1]} and {mix[3]} ns. Pure-IF97 $T_s(p)$ takes {ts[0]} ns "
+        f"- The weak spot in 1.1.0 is the spline on the saturation line: {mix[2]} ns against {mix[3]} ns for the cache; the "
+        f"$(p,x)$ mixture on the spline takes {mix[0]} ns against {mix[1]} ns for the cache. Pure-IF97 $T_s(p)$ takes {ts[0]} ns "
         f"versus {ts[1]} ns in IF97.h.",
     ]
 

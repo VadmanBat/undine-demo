@@ -48,31 +48,31 @@ undine itself stays private; this section summarizes what the library does, from
 ## Comparison with other libraries
 
 <!-- comparison:begin -->
-A side-by-side measurement of undine **1.0.0** (commit `683a99a`, tag `v1.0.0`) against CoolProp 8.1.0 and freesteam (`fff3a7d`) was taken on 6 December 2026 (MSK). Every library is built the same way (gcc 15.2.0 (conda-forge); flags -O3 -march=native, LTO); time is the median of 7 rounds that interleave the libraries, 8 192 points per set, on a virtual machine with background load (loadavg 7.7–47.3). Absolute nanoseconds depend on the hardware; ratios travel better. Accuracy is measured against an independent reference: IF97 (R7-97) in quadruple precision, written separately from undine and checked against the R7-97 verification tables. The figures are for version 1.0.0: work is under way to speed up the spline on the mixture and the saturation line.
+A side-by-side measurement of undine **1.1.0** (not released; code of commit `c49f202`, based on 1.0.0) against CoolProp 8.1.0 and freesteam (`fff3a7d`) was taken on 7 December 2026 (MSK). Every library is built the same way (gcc 15.2.0 (conda-forge); flags -O3 -march=native, LTO); time is the median of 7 rounds that interleave the libraries, 8 192 points per set, on a virtual machine with background load (loadavg 12.7–45.5). Absolute nanoseconds depend on the hardware; ratios travel better. Accuracy is measured against an independent reference: IF97 (R7-97) in quadruple precision, written separately from undine and checked against the R7-97 verification tables. The figures are for version 1.1.0, where the spline on the mixture is already sped up and the spline on the saturation line is not.
 
-- Pure IF97 $(p,T)$ in undine is 7.6–12× faster than CoolProp IF97.h and 7.3–12× faster than freesteam.
-- Pure IF97 inverse $(p,h)$ and $(p,s)$ in undine are 1.1–2.4× faster than IF97.h (its cheapest public-API call: one inverse solve). freesteam is faster on $(p,h)$: 912 vs 1 131 ns in the liquid and 1 962 vs 4 292 ns in region 3; on $(p,s)$ undine is 2.3–4.6× faster.
-- The undine spline is the fastest $(p,h)$ and $(p,s)$ path measured: 73–120 and 107–230 ns, 3.0–6.6× and 2.0–4.5× faster than CoolProp `SVDSBTL&IF97`.
+- Pure IF97 $(p,T)$ in undine is 7.3–13× faster than CoolProp IF97.h and 7.1–11× faster than freesteam.
+- Pure IF97 inverse $(p,h)$ and $(p,s)$ in undine are 1.1–2.3× faster than IF97.h (its cheapest public-API call: one inverse solve). freesteam is faster on $(p,h)$: 927 vs 1 159 ns in the liquid and 1 975 vs 4 481 ns in region 3; on $(p,s)$ undine is 2.2–4.5× faster.
+- The undine spline is the fastest $(p,h)$ and $(p,s)$ path measured: 73–119 and 108–224 ns, 3.1–6.9× and 2.1–4.6× faster than CoolProp `SVDSBTL&IF97`.
 - Accuracy of $T(p,h)$ against the reference: pure IF97 in undine has median $2.1\cdot10^{-16}$, maximum $7.7\cdot10^{-14}$; CoolProp IF97.h and freesteam reach $8.3\cdot10^{-5}$ (IAPWS backward equations without a Newton finish); the spline reaches $2.1\cdot10^{-5}$.
 - CoolProp `BICUBIC&HEOS` with default tables silently returns gross errors: $(p,T)$ density differs from the reference by more than $10^{-3}$ at 831 of 32 744 points (more than 50 % at 122); liquid $T(p,s)$ is off by more than 50 % at 428 points.
-- The weak spot in 1.0.0 is the spline on the mixture and saturation: 581 ns for the $(p,x)$ mixture and 531 ns for saturation; the cache needs 88 and 71 ns. Pure-IF97 $T_s(p)$ takes 100 ns versus 8.5 ns in IF97.h.
+- The weak spot in 1.1.0 is the spline on the saturation line: 542 ns against 75 ns for the cache; the $(p,x)$ mixture on the spline takes 352 ns against 92 ns for the cache. Pure-IF97 $T_s(p)$ takes 98 ns versus 8.6 ns in IF97.h.
 
 Times below are ns per call. CoolProp IF97.h is called through the cheapest public-API path.
 
 | Query | undine IF97 | undine cache | undine spline | CoolProp IF97.h | CoolProp SVDSBTL | freesteam |
 |---|---:|---:|---:|---:|---:|---:|
-| $(p,T)$ liquid | 113 | 144 | 169 | 853 | 453 | 817 |
-| $(p,T)$ region 3 | 329 | 108 | 126 | 4 103 | 391 | 3 796 |
-| $(p,h)$ liquid | 1 131 | 872 | 101 | 2 161 | 468 | 912 |
-| $(p,h)$ VVER | 1 440 | 824 | 82 | 2 588 | 392 | 2 356 |
-| $(p,h)$ mixture | 510 | 401 | 340 | 13 535 | 201 | 2 142 |
-| $(p,s)$ liquid | 1 130 | 987 | 203 | 2 720 | 467 | 4 066 |
-| $T_s(p)$ | 100 | 26 | 531 | 8.5 | 43 | 23 |
+| $(p,T)$ liquid | 115 | 153 | 172 | 832 | 475 | 810 |
+| $(p,T)$ region 3 | 343 | 111 | 125 | 4 358 | 410 | 3 854 |
+| $(p,h)$ liquid | 1 159 | 894 | 101 | 2 051 | 474 | 927 |
+| $(p,h)$ VVER | 1 435 | 847 | 81 | 2 496 | 401 | 2 341 |
+| $(p,h)$ mixture | 509 | 401 | 280 | 12 887 | 203 | 2 131 |
+| $(p,s)$ liquid | 1 179 | 998 | 200 | 2 690 | 474 | 4 051 |
+| $T_s(p)$ | 98 | 27 | 549 | 8.6 | 44 | 23 |
 <!-- comparison:end -->
 
-![Time per call on a log scale, undine 1.0.0 versus CoolProp and freesteam](docs/images/comparison-speed-1.0.0.png)
+![Time per call on a log scale, undine 1.1.0 versus CoolProp and freesteam](docs/images/comparison-speed-1.1.0.png)
 
-![Relative error of inverse T(p, h) against an independent quadruple-precision IF97 reference, log scale](docs/images/comparison-inverse-1.0.0.png)
+![Relative error of inverse T(p, h) against an independent quadruple-precision IF97 reference, log scale](docs/images/comparison-inverse-1.1.0.png)
 
 The full tables, the method, and published SBTL ratios marked “not our measurement” are linked from the [undine comparison page](https://github.com/VadmanBat/undine/blob/main/docs/user/comparison.md).
 
