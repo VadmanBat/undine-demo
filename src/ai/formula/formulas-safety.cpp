@@ -13,10 +13,10 @@ double length_average_density(double specific_in, double specific_out) {
 
 bool liquid_density(double pressure, double enthalpy, double& density) {
     const undine::State state = undine::if97::atPressureEnthalpy(pressure, enthalpy);
-    if (state.phase == undine::Phase::OutOfRange || !(state.density > 0.0)) {
+    if (state.phase() == undine::Phase::OutOfRange || !(state.density() > 0.0)) {
         return false;
     }
-    density = state.density;
+    density = state.density();
     return true;
 }
 }
@@ -65,7 +65,7 @@ QString calc_hem(const QJsonObject& args) {
     else {
         return fail("кроме p0_MPa передай h0_kJ_kg, либо T0_C, либо x0");
     }
-    if (inlet.phase == undine::Phase::OutOfRange || !(inlet.entropy > 0.0)) {
+    if (inlet.phase() == undine::Phase::OutOfRange || !(inlet.entropy() > 0.0)) {
         return fail("точка торможения вне IF97");
     }
     const double stagnation = pressure * 1.0e6;
@@ -80,15 +80,15 @@ QString calc_hem(const QJsonObject& args) {
         for (int step = 0; step < 48; ++step) {
             const double fraction     = static_cast<double>(step) / 47.0;
             const double probe        = high * std::pow(low / high, fraction);
-            const undine::State state = undine::if97::atPressureEntropy(probe, inlet.entropy);
-            if (state.phase == undine::Phase::OutOfRange || !(state.density > 0.0)) {
+            const undine::State state = undine::if97::atPressureEntropy(probe, inlet.entropy());
+            if (state.phase() == undine::Phase::OutOfRange || !(state.density() > 0.0)) {
                 continue;
             }
-            const double drop = inlet.enthalpy - state.enthalpy;
+            const double drop = inlet.enthalpy() - state.enthalpy();
             if (!(drop > 0.0)) {
                 continue;
             }
-            const double flux = state.density * std::sqrt(2.0 * drop);
+            const double flux = state.density() * std::sqrt(2.0 * drop);
             if (flux > best_flux) {
                 best_flux     = flux;
                 best_pressure = probe;
@@ -101,8 +101,8 @@ QString calc_hem(const QJsonObject& args) {
     QJsonObject object;
     put_num(object, "G_crit", best_flux);
     put_num(object, "p_throat_MPa", best_pressure / 1.0e6);
-    put_num(object, "h0_kJ_kg", inlet.enthalpy / 1000.0);
-    put_num(object, "s_kJ_kgK", inlet.entropy / 1000.0);
+    put_num(object, "h0_kJ_kg", inlet.enthalpy() / 1000.0);
+    put_num(object, "s_kJ_kgK", inlet.entropy() / 1000.0);
     object.insert(QStringLiteral("caution"),
                   QString::fromUtf8(
                       "Гомогенное равновесное критическое истечение, скорость на входе принята нулём. Не модель Муди"));
@@ -135,12 +135,12 @@ QString calc_natural(const QJsonObject& args) {
     if (!sat_bad.isEmpty()) {
         return sat_bad;
     }
-    if (down.phase != undine::Phase::Liquid || !(down.density > 0.0)) {
+    if (down.phase() != undine::Phase::Liquid || !(down.density() > 0.0)) {
         return fail("опускной участок должен быть жидкостью");
     }
-    const double enthalpy_in = down.enthalpy;
-    const double enthalpy_f  = sat.liquid.enthalpy;
-    const double enthalpy_g  = sat.vapor.enthalpy;
+    const double enthalpy_in = down.enthalpy();
+    const double enthalpy_f  = sat.liquid().enthalpy();
+    const double enthalpy_g  = sat.vapor().enthalpy();
     const auto riser_density = [&](double mass_flux, double& exit_quality) {
         exit_quality      = 0;
         const double mass = mass_flux * area;
@@ -150,7 +150,7 @@ QString calc_natural(const QJsonObject& args) {
         const double exit = enthalpy_in + power / mass;
         const double span = exit - enthalpy_in;
         if (!(span > 0.0)) {
-            return down.density;
+            return down.density();
         }
         double subcooled = 0;
         double boiling   = 0;
@@ -173,7 +173,7 @@ QString calc_natural(const QJsonObject& args) {
         double density = 0;
         if (subcooled > 0.0) {
             const double mid = 0.5 * (enthalpy_in + std::min(exit, enthalpy_f));
-            double part      = down.density;
+            double part      = down.density();
             liquid_density(pressure_pa, mid, part);
             density += subcooled * part;
         }
@@ -181,8 +181,8 @@ QString calc_natural(const QJsonObject& args) {
             const double span_fg         = enthalpy_g - enthalpy_f;
             const double start_h         = std::max(enthalpy_in, enthalpy_f);
             const double end_h           = std::min(exit, enthalpy_g);
-            const double specific_liquid = 1.0 / sat.liquid.density;
-            const double specific_span   = 1.0 / sat.vapor.density - specific_liquid;
+            const double specific_liquid = 1.0 / sat.liquid().density();
+            const double specific_span   = 1.0 / sat.vapor().density() - specific_liquid;
             const double specific_start  = specific_liquid + (start_h - enthalpy_f) / span_fg * specific_span;
             const double specific_end    = specific_liquid + (end_h - enthalpy_f) / span_fg * specific_span;
             exit_quality                 = (std::min(exit, enthalpy_g) - enthalpy_f) / span_fg;
@@ -191,7 +191,7 @@ QString calc_natural(const QJsonObject& args) {
         if (superheat > 0.0) {
             exit_quality     = 1;
             const double mid = 0.5 * (std::max(enthalpy_in, enthalpy_g) + exit);
-            double part      = sat.vapor.density;
+            double part      = sat.vapor().density();
             liquid_density(pressure_pa, mid, part);
             density += superheat * part;
         }
@@ -199,8 +199,8 @@ QString calc_natural(const QJsonObject& args) {
     };
     auto balance = [&](double mass_flux, double& exit_quality, double& drive, double& friction) {
         const double density = riser_density(mass_flux, exit_quality);
-        drive                = GRAVITY * height * (down.density - density);
-        friction             = resistance * mass_flux * mass_flux / (2.0 * down.density);
+        drive                = GRAVITY * height * (down.density() - density);
+        friction             = resistance * mass_flux * mass_flux / (2.0 * down.density());
         return drive - friction;
     };
     double low           = 20;

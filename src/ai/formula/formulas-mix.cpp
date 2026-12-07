@@ -34,7 +34,7 @@ QString load_mix(const QJsonObject& args, Mix& mix, bool need_diameter, bool nee
     if (need_flux && (!pick_num(args, {"G"}, mix.mass_flux) || !(mix.mass_flux > 0.0) || mix.mass_flux > 1.0e7)) {
         return fail("нужна массовая скорость G, кг/(м²·с)");
     }
-    if (!(mix.sat.liquid.viscosity > 0.0) || !(mix.sat.vapor.viscosity > 0.0)) {
+    if (!(mix.sat.liquid().viscosity() > 0.0) || !(mix.sat.vapor().viscosity() > 0.0)) {
         return fail("нет вязкости фаз");
     }
     return {};
@@ -61,10 +61,10 @@ QString pool_crisis(double pressure, double factor) {
     if (!bad.isEmpty()) {
         return bad;
     }
-    const double liquid  = sat.liquid.density;
-    const double vapor   = sat.vapor.density;
-    const double latent  = sat.vapor.enthalpy - sat.liquid.enthalpy;
-    const double tension = sat.surface_tension;
+    const double liquid  = sat.liquid().density();
+    const double vapor   = sat.vapor().density();
+    const double latent  = sat.vapor().enthalpy() - sat.liquid().enthalpy();
+    const double tension = sat.surfaceTension();
     if (!(tension > 0.0) || !(latent > 0.0) || !(vapor > 0.0) || !(liquid > vapor)) {
         return fail("нет σ или теплоты парообразования");
     }
@@ -73,7 +73,7 @@ QString pool_crisis(double pressure, double factor) {
     QJsonObject object;
     put_num(object, "q_W_m2", flux);
     put_num(object, "k", factor);
-    put_num(object, "Tsat_C", sat.temperature - 273.15);
+    put_num(object, "Tsat_C", sat.temperature() - 273.15);
     object.insert(QStringLiteral("caution"),
                   QString::fromUtf8("кризис в большом объёме, не в пучке твэлов и не для лицензирования"));
     return pack(object);
@@ -88,15 +88,15 @@ QString film_side(double pressure, double delta, undine::State& film, undine::Sa
         return fail("нужен перепад dT_K > 0.05");
     }
     used_sat            = false;
-    const double film_c = sat.temperature - 0.75 * delta;
+    const double film_c = sat.temperature() - 0.75 * delta;
     if (film_c < 274.15) {
-        film     = sat.liquid;
+        film     = sat.liquid();
         used_sat = true;
         return {};
     }
-    film = undine::if97::at(sat.pressure, film_c);
-    if (film.phase != undine::Phase::Liquid || !(film.viscosity > 0.0) || !(film.thermal_conductivity > 0.0)) {
-        film     = sat.liquid;
+    film = undine::if97::at(sat.pressure(), film_c);
+    if (film.phase() != undine::Phase::Liquid || !(film.viscosity() > 0.0) || !(film.thermalConductivity() > 0.0)) {
+        film     = sat.liquid();
         used_sat = true;
     }
     return {};

@@ -4,18 +4,21 @@
 
 #include "app/input/decimal-spin.hpp"
 #include "chart/chart-panel.hpp"
+#include "undine/constants.hpp"
+#include "undine/if97.hpp"
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
+#include <QCheckBox>
 #include <QComboBox>
 #include <QDoubleSpinBox>
-#include <QGridLayout>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QPushButton>
-#include <QRadioButton>
 #include <QSignalBlocker>
 #include <QStackedWidget>
+#include <QTabBar>
 #include <QVBoxLayout>
 #include <QWidget>
 
@@ -66,45 +69,195 @@ QString short_title(const Axis& axis) {
 
 QLabel* caption(const QString& text, QWidget* parent) {
     auto* label = new QLabel(text, parent);
-    label->setFixedWidth(100);
+    label->setFixedWidth(88);
     label->setAlignment(Qt::AlignLeft | Qt::AlignVCenter);
     return label;
 }
 
-bool near(double left, double right) noexcept {
-    const double scale = std::max(1.0, std::max(std::abs(left), std::abs(right)));
-    return std::abs(left - right) <= 1e-7 * scale;
+bool cap_pressure(QueryMode mode) noexcept {
+    return mode == QueryMode::PressureQuality || mode == QueryMode::SaturationPressure;
+}
+
+bool cap_temperature(QueryMode mode) noexcept {
+    return mode == QueryMode::TemperatureQuality || mode == QueryMode::SaturationTemperature;
+}
+
+Axis axis_of(const char* symbol, const char* name, units::Quantity quantity, bool cap) {
+    Axis axis;
+    axis.symbol   = symbol;
+    axis.name     = name;
+    axis.quantity = quantity;
+    axis.unit     = 0;
+    axis.si       = std::numeric_limits<double>::quiet_NaN();
+    units::limits(quantity, axis.si_min, axis.si_max);
+    if (cap && quantity == units::Quantity::Pressure) {
+        axis.si_max = std::min(axis.si_max, undine::CRITICAL_PRESSURE);
+    }
+    if (cap && quantity == units::Quantity::Temperature) {
+        axis.si_max = std::min(axis.si_max, undine::CRITICAL_TEMPERATURE);
+    }
+    return axis;
+}
+
+Setup setup_for(QueryMode mode) {
+    Setup setup;
+    setup.mode = mode;
+    const bool pressure    = cap_pressure(mode);
+    const bool temperature = cap_temperature(mode);
+    switch (mode) {
+        case QueryMode::PressureTemperature:
+            setup.pair   = true;
+            setup.first  = axis_of("P", "Давление", units::Quantity::Pressure, false);
+            setup.second = axis_of("T", "Температура", units::Quantity::Temperature, false);
+            break;
+        case QueryMode::PressureEnthalpy:
+            setup.pair   = true;
+            setup.first  = axis_of("P", "Давление", units::Quantity::Pressure, false);
+            setup.second = axis_of("h", "Удельная энтальпия", units::Quantity::Enthalpy, false);
+            break;
+        case QueryMode::PressureEntropy:
+            setup.pair   = true;
+            setup.first  = axis_of("P", "Давление", units::Quantity::Pressure, false);
+            setup.second = axis_of("s", "Удельная энтропия", units::Quantity::Entropy, false);
+            break;
+        case QueryMode::EnthalpyEntropy:
+            setup.pair   = true;
+            setup.first  = axis_of("h", "Удельная энтальпия", units::Quantity::Enthalpy, false);
+            setup.second = axis_of("s", "Удельная энтропия", units::Quantity::Entropy, false);
+            break;
+        case QueryMode::PressureQuality:
+            setup.pair   = true;
+            setup.first  = axis_of("P", "Давление", units::Quantity::Pressure, pressure);
+            setup.second = axis_of("x", "Паросодержание", units::Quantity::Quality, false);
+            break;
+        case QueryMode::TemperatureQuality:
+            setup.pair   = true;
+            setup.first  = axis_of("T", "Температура", units::Quantity::Temperature, temperature);
+            setup.second = axis_of("x", "Паросодержание", units::Quantity::Quality, false);
+            break;
+        case QueryMode::SaturationPressure:
+            setup.pair       = false;
+            setup.saturation = true;
+            setup.first      = axis_of("P", "Давление", units::Quantity::Pressure, pressure);
+            break;
+        case QueryMode::SaturationTemperature:
+            setup.pair       = false;
+            setup.saturation = true;
+            setup.first      = axis_of("T", "Температура", units::Quantity::Temperature, temperature);
+            break;
+        case QueryMode::Assistant:
+            break;
+    }
+    return setup;
+}
+
+void centers(QueryMode mode, double& first, double& second) {
+    const undine::State water = undine::if97::at(0.1e6, 298.15);
+    first                     = 0.1e6;
+    second                    = 298.15;
+    switch (mode) {
+        case QueryMode::PressureTemperature:
+            break;
+        case QueryMode::PressureEnthalpy:
+            second = water.enthalpy();
+            break;
+        case QueryMode::PressureEntropy:
+            second = water.entropy();
+            break;
+        case QueryMode::EnthalpyEntropy:
+            first  = water.enthalpy();
+            second = water.entropy();
+            break;
+        case QueryMode::PressureQuality:
+            second = 0.0;
+            break;
+        case QueryMode::TemperatureQuality:
+            second = 0.0;
+            break;
+        case QueryMode::SaturationPressure:
+            break;
+        case QueryMode::SaturationTemperature:
+            first = 373.15;
+            break;
+        case QueryMode::Assistant:
+            break;
+    }
+}
+
+void seed_span(const Axis& axis, double center, double& minimum, double& maximum) {
+    Axis centered = axis;
+    centered.si   = center;
+    window_for(centered, minimum, maximum);
 }
 }
 
+void PlotDialog::make_row(ParameterRow& row, const QString& name) {
+    row.host = new QWidget(this);
+    auto* line = new QHBoxLayout(row.host);
+    line->setContentsMargins(0, 0, 0, 0);
+    line->setSpacing(8);
+    row.variable = new QCheckBox(QStringLiteral("переменный"), row.host);
+    row.variable->setObjectName(name);
+    row.variable->setChecked(true);
+    row.variable->setMinimumWidth(128);
+    row.title         = new QLabel(row.host);
+    row.title->setMinimumWidth(120);
+    row.min_caption   = new QLabel(QStringLiteral("от"), row.host);
+    row.max_caption   = new QLabel(QStringLiteral("до"), row.host);
+    row.value_caption = new QLabel(QStringLiteral("значение"), row.host);
+    row.minimum       = make_spin(row.host);
+    row.maximum       = make_spin(row.host);
+    row.value         = make_spin(row.host);
+    line->addWidget(row.variable);
+    line->addWidget(row.title);
+    line->addWidget(row.min_caption);
+    line->addWidget(row.minimum);
+    line->addWidget(row.max_caption);
+    line->addWidget(row.maximum);
+    line->addWidget(row.value_caption);
+    line->addWidget(row.value);
+    line->addStretch(1);
+}
+
 PlotDialog::PlotDialog(QWidget* parent) : QDialog(parent) {
-    setWindowTitle(QStringLiteral("График свойства"));
+    setWindowFlags(Qt::Window | Qt::WindowTitleHint | Qt::WindowSystemMenuHint | Qt::WindowCloseButtonHint |
+                   Qt::WindowMinMaxButtonsHint);
+    setWindowTitle(QStringLiteral("Графики"));
     setModal(false);
     resize(960, 680);
+
+    tabs_ = new QTabBar(this);
+    tabs_->setDocumentMode(true);
+    tabs_->setExpanding(false);
+    tabs_->setDrawBase(false);
+    tabs_->setUsesScrollButtons(true);
+    const QString labels[] = {QStringLiteral("P, T"),     QStringLiteral("P, h"),     QStringLiteral("P, s"),
+                              QStringLiteral("h, s"),     QStringLiteral("P, x"),     QStringLiteral("T, x"),
+                              QStringLiteral("насыщ. P"), QStringLiteral("насыщ. T")};
+    const QString tips[]   = {QStringLiteral("Давление и температура"),
+                              QStringLiteral("Давление и энтальпия"),
+                              QStringLiteral("Давление и энтропия"),
+                              QStringLiteral("Энтальпия и энтропия"),
+                              QStringLiteral("Давление и паросодержание"),
+                              QStringLiteral("Температура и паросодержание"),
+                              QStringLiteral("Насыщение по давлению"),
+                              QStringLiteral("Насыщение по температуре")};
+    for (int index = 0; index < MODE_COUNT; ++index) {
+        const int tab = tabs_->addTab(labels[index]);
+        tabs_->setTabToolTip(tab, tips[index]);
+    }
+
+    make_row(first_, QStringLiteral("plotVary0"));
+    make_row(second_, QStringLiteral("plotVary1"));
 
     property_ = new QComboBox(this);
     unit_     = new QComboBox(this);
     unit_->setMinimumWidth(120);
-    flat_    = new QRadioButton(QStringLiteral("2D"), this);
-    spatial_ = new QRadioButton(QStringLiteral("3D"), this);
-    flat_->setChecked(true);
-    vary_ = new QComboBox(this);
-    vary_->setMinimumWidth(72);
-    fixed_label_ = new QLabel(this);
-    fixed_       = make_spin(this);
-    range_a_     = new QLabel(this);
-    range_b_     = new QLabel(this);
-    to_a_        = new QLabel(QStringLiteral("до"), this);
-    to_b_        = new QLabel(QStringLiteral("до"), this);
-    min_a_       = make_spin(this);
-    max_a_       = make_spin(this);
-    min_b_       = make_spin(this);
-    max_b_       = make_spin(this);
-    auto* build  = new QPushButton(QStringLiteral("Построить"), this);
-    build->setObjectName(QStringLiteral("plotBtn"));
+    auto* build = new QPushButton(QStringLiteral("Построить"), this);
+    build->setObjectName(QStringLiteral("plotBuild"));
     build->setMinimumWidth(128);
     build->setMinimumHeight(32);
-    status_ = new QLabel(QStringLiteral("Задайте окно и постройте график."), this);
+    status_ = new QLabel(QStringLiteral("Задайте пределы и постройте график."), this);
     status_->setWordWrap(true);
     chart_ = new ChartPanel(this);
     stack_ = new QStackedWidget(this);
@@ -113,58 +266,20 @@ PlotDialog::PlotDialog(QWidget* parent) : QDialog(parent) {
     auto* root = new QVBoxLayout(this);
     root->setContentsMargins(12, 12, 12, 12);
     root->setSpacing(8);
+    root->addWidget(tabs_);
 
     auto* property_row = new QHBoxLayout;
     property_row->setSpacing(8);
     property_row->addWidget(caption(QStringLiteral("Свойство"), this));
     property_row->addWidget(property_, 1);
     property_row->addWidget(unit_);
-    property_row->addSpacing(12);
-    property_row->addWidget(flat_);
-    property_row->addWidget(spatial_);
     root->addLayout(property_row);
+    root->addWidget(first_.host);
+    root->addWidget(second_.host);
 
-    sweep_row_ = new QWidget(this);
-    auto* sweep = new QHBoxLayout(sweep_row_);
-    sweep->setContentsMargins(0, 0, 0, 0);
-    sweep->setSpacing(8);
-    sweep->addWidget(caption(QStringLiteral("Ось"), sweep_row_));
-    sweep->addWidget(vary_);
-    sweep->addSpacing(8);
-    sweep->addWidget(fixed_label_);
-    sweep->addWidget(fixed_);
-    sweep->addStretch(1);
-    root->addWidget(sweep_row_);
-
-    window_box_ = new QWidget(this);
-    window_box_->setToolTip(
-        QStringLiteral("Начальный масштаб. Кривая посчитана на всём допустимом диапазоне, график можно сдвигать."));
-    auto* window = new QHBoxLayout(window_box_);
-    window->setContentsMargins(0, 0, 0, 0);
-    window->setSpacing(8);
-    window->addWidget(caption(QStringLiteral("Окно"), window_box_), 0, Qt::AlignTop);
-    auto* grid = new QGridLayout;
-    grid->setContentsMargins(0, 0, 0, 0);
-    grid->setHorizontalSpacing(8);
-    grid->setVerticalSpacing(6);
-    grid->addWidget(range_a_, 0, 0);
-    grid->addWidget(min_a_, 0, 1);
-    grid->addWidget(to_a_, 0, 2);
-    grid->addWidget(max_a_, 0, 3);
-    grid->addWidget(range_b_, 1, 0);
-    grid->addWidget(min_b_, 1, 1);
-    grid->addWidget(to_b_, 1, 2);
-    grid->addWidget(max_b_, 1, 3);
-    grid->setColumnStretch(4, 1);
-    window->addLayout(grid, 1);
-    root->addWidget(window_box_);
-
-    domain_hint_ = new QLabel(this);
-    domain_hint_->setWordWrap(true);
-    domain_hint_->setStyleSheet(QStringLiteral("color: #8ea0b5;"));
     auto* action = new QHBoxLayout;
     action->setSpacing(12);
-    action->addWidget(domain_hint_, 1);
+    action->addStretch(1);
     action->addWidget(build, 0, Qt::AlignVCenter);
     root->addLayout(action);
     root->addWidget(status_);
@@ -172,12 +287,15 @@ PlotDialog::PlotDialog(QWidget* parent) : QDialog(parent) {
 
     connect(build, &QPushButton::clicked, this, [this] { this->build(); });
     connect(property_, &QComboBox::currentIndexChanged, this, [this](int) { refill_units(); });
-    connect(flat_, &QRadioButton::toggled, this, [this](bool) { show_fields(); });
-    connect(spatial_, &QRadioButton::toggled, this, [this](bool) { show_fields(); });
-    connect(vary_, &QComboBox::currentIndexChanged, this, [this](int) {
-        track_fixed();
-        show_fields();
+    connect(tabs_, &QTabBar::currentChanged, this, [this](int index) {
+        if (index < 0 || index >= MODE_COUNT) {
+            return;
+        }
+        select_mode(static_cast<QueryMode>(index));
     });
+    connect(first_.variable, &QCheckBox::toggled, this, [this](bool) { guard_variable(first_, second_); });
+    connect(second_.variable, &QCheckBox::toggled, this, [this](bool) { guard_variable(second_, first_); });
+    select_mode(QueryMode::PressureTemperature);
 }
 
 void PlotDialog::fill_properties() {
@@ -193,7 +311,7 @@ void PlotDialog::fill_properties() {
 }
 
 void PlotDialog::refill_units() {
-    const int index = std::clamp(property_->currentIndex(), 0, propertyCount() - 1);
+    const int index         = std::clamp(property_->currentIndex(), 0, propertyCount() - 1);
     const Property property = static_cast<Property>(index);
     const int count         = units::count(propertyQuantity(property));
     const QSignalBlocker block(unit_);
@@ -215,8 +333,8 @@ void PlotDialog::arm(QDoubleSpinBox* spin, const Axis& axis, double si) {
     double step       = 0;
     int decimals      = 0;
     units::spin_setup(axis.quantity, axis.unit, unused_min, unused_max, decimals, step);
-    const double lo = units::from_si(axis.quantity, axis.unit, axis.si_min);
-    const double hi = units::from_si(axis.quantity, axis.unit, axis.si_max);
+    const double lo   = units::from_si(axis.quantity, axis.unit, axis.si_min);
+    const double hi   = units::from_si(axis.quantity, axis.unit, axis.si_max);
     const double low  = std::min(lo, hi);
     const double high = std::max(lo, hi);
     const QSignalBlocker block(spin);
@@ -230,101 +348,90 @@ double PlotDialog::read_si(const QDoubleSpinBox* spin, const Axis& axis) const {
     return units::to_si(axis.quantity, axis.unit, spin->value());
 }
 
-void PlotDialog::apply_defaults() {
-    {
-        const QSignalBlocker block(vary_);
-        vary_->clear();
-        vary_->addItem(QString::fromUtf8(setup_.first.symbol));
-        if (setup_.pair) {
-            vary_->addItem(QString::fromUtf8(setup_.second.symbol));
-        }
-        vary_->setCurrentIndex(0);
-    }
-    double lo = 0;
-    double hi = 0;
-    window_for(setup_.first, lo, hi);
-    arm(min_a_, setup_.first, lo);
-    arm(max_a_, setup_.first, hi);
-    if (setup_.pair) {
-        window_for(setup_.second, lo, hi);
-        arm(min_b_, setup_.second, lo);
-        arm(max_b_, setup_.second, hi);
-        arm(fixed_, setup_.second, setup_.second.si);
-    }
-    if (!setup_.pair && spatial_->isChecked()) {
-        flat_->setChecked(true);
-    }
-}
-
-void PlotDialog::track_fixed() {
-    if (!ready_ || !setup_.pair) {
+void PlotDialog::capture() {
+    if (!ready_) {
         return;
     }
-    const Axis& held = vary_->currentIndex() == 0 ? setup_.second : setup_.first;
-    arm(fixed_, held, held.si);
-}
-
-void PlotDialog::show_fields() {
-    const bool spatial    = setup_.pair && spatial_->isChecked();
-    const bool vary_first = vary_->currentIndex() <= 0;
-    spatial_->setEnabled(setup_.pair);
-    spatial_->setToolTip(setup_.pair ? QString() : QStringLiteral("На этой вкладке один параметр — только кривая."));
-    sweep_row_->setVisible(setup_.pair && !spatial);
-    window_box_->setVisible(true);
-    window_box_->setToolTip(spatial ? QStringLiteral("Границы поверхности.")
-                                    : QStringLiteral("Начальный масштаб. Кривая посчитана на всём допустимом "
-                                                      "диапазоне, график можно сдвигать."));
-    const bool show_a = spatial || !setup_.pair || vary_first;
-    const bool show_b = setup_.pair && (spatial || !vary_first);
-    range_a_->setVisible(show_a);
-    to_a_->setVisible(show_a);
-    min_a_->setVisible(show_a);
-    max_a_->setVisible(show_a);
-    range_b_->setVisible(show_b);
-    to_b_->setVisible(show_b);
-    min_b_->setVisible(show_b);
-    max_b_->setVisible(show_b);
-    range_a_->setText(short_title(setup_.first));
-    if (setup_.pair) {
-        range_b_->setText(short_title(setup_.second));
-        const Axis& held = vary_first ? setup_.second : setup_.first;
-        fixed_label_->setText(QString::fromUtf8(held.symbol) + QStringLiteral(" ="));
+    TabInput& input       = inputs_[static_cast<std::size_t>(mode_)];
+    input.seeded          = true;
+    input.first.variable  = first_.variable->isChecked();
+    input.first.minimum   = read_si(first_.minimum, setup_.first);
+    input.first.maximum   = read_si(first_.maximum, setup_.first);
+    input.first.value     = read_si(first_.value, setup_.first);
+    if (!setup_.pair) {
+        return;
     }
-    domain_hint_->setText(
-        spatial ? QStringLiteral("Поверхность считается в заданном окне.")
-                : QStringLiteral("Кривая считается по всему допустимому диапазону. Окно — начальный вид."));
+    input.second.variable = second_.variable->isChecked();
+    input.second.minimum  = read_si(second_.minimum, setup_.second);
+    input.second.maximum  = read_si(second_.maximum, setup_.second);
+    input.second.value    = read_si(second_.value, setup_.second);
 }
 
-void PlotDialog::setSetup(const Setup& setup) {
+void PlotDialog::select_mode(QueryMode mode) {
+    capture();
     fill_properties();
-    const bool same = ready_ && setup.mode == setup_.mode && setup.saturation == setup_.saturation &&
-                      setup.pair == setup_.pair && setup.first.unit == setup_.first.unit &&
-                      (!setup.pair || setup.second.unit == setup_.second.unit);
-    if (same) {
-        const bool vary_first = vary_->currentIndex() <= 0;
-        if (setup.pair && !spatial_->isChecked()) {
-            const Axis& held = vary_first ? setup_.second : setup_.first;
-            const double typed = read_si(fixed_, held);
-            const bool tracking = near(typed, vary_first ? setup_.second.si : setup_.first.si);
-            setup_ = setup;
-            if (tracking) {
-                const Axis& next = vary_first ? setup_.second : setup_.first;
-                arm(fixed_, next, next.si);
-            }
+    mode_  = mode;
+    setup_ = setup_for(mode);
+    TabInput& input = inputs_[static_cast<std::size_t>(mode)];
+    if (!input.seeded) {
+        double first  = 0;
+        double second = 0;
+        centers(mode, first, second);
+        seed_span(setup_.first, first, input.first.minimum, input.first.maximum);
+        input.first.value    = first;
+        input.first.variable = true;
+        if (setup_.pair) {
+            seed_span(setup_.second, second, input.second.minimum, input.second.maximum);
+            input.second.value    = second;
+            input.second.variable = false;
         }
-        else {
-            setup_ = setup;
-        }
-        show_fields();
-        return;
+        input.seeded = true;
     }
-    setup_ = setup;
+    {
+        const QSignalBlocker block_first(first_.variable);
+        const QSignalBlocker block_second(second_.variable);
+        first_.variable->setChecked(!setup_.pair || input.first.variable);
+        second_.variable->setChecked(setup_.pair && input.second.variable);
+    }
+    arm(first_.minimum, setup_.first, input.first.minimum);
+    arm(first_.maximum, setup_.first, input.first.maximum);
+    arm(first_.value, setup_.first, input.first.value);
+    if (setup_.pair) {
+        arm(second_.minimum, setup_.second, input.second.minimum);
+        arm(second_.maximum, setup_.second, input.second.maximum);
+        arm(second_.value, setup_.second, input.second.value);
+    }
     ready_ = true;
-    apply_defaults();
-    chart_->clearCurves();
-    chart_->setChartTitle(QString());
-    status_->setText(QStringLiteral("Задайте окно и постройте график."));
-    stack_->setCurrentWidget(chart_);
-    show_fields();
+    show_parameters();
+}
+
+void PlotDialog::guard_variable(ParameterRow& changed, ParameterRow& other) {
+    if (setup_.pair && !changed.variable->isChecked() && !other.variable->isChecked()) {
+        const QSignalBlocker block(other.variable);
+        other.variable->setChecked(true);
+    }
+    show_parameters();
+}
+
+void PlotDialog::show_row(ParameterRow& row, const Axis& axis, bool pair) {
+    row.title->setText(short_title(axis));
+    row.variable->setVisible(pair);
+    const bool vary = !pair || row.variable->isChecked();
+    row.variable->setText(row.variable->isChecked() ? QStringLiteral("переменный") : QStringLiteral("постоянный"));
+    row.min_caption->setVisible(vary);
+    row.minimum->setVisible(vary);
+    row.max_caption->setVisible(vary);
+    row.maximum->setVisible(vary);
+    row.value_caption->setVisible(!vary);
+    row.value->setVisible(!vary);
+}
+
+void PlotDialog::show_parameters() {
+    const bool pair = setup_.pair;
+    second_.host->setVisible(pair);
+    show_row(first_, setup_.first, pair);
+    if (pair) {
+        show_row(second_, setup_.second, true);
+    }
 }
 }

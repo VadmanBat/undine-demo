@@ -10,7 +10,7 @@ from pathlib import Path
 from speech import add_speech
 
 ROOT = Path(__file__).resolve().parents[1]
-EXE = ROOT / "cmake-build-debug" / "undine-demo.exe"
+EXE = ROOT / "cmake-build-debug" / "undine.exe"
 TRACES = ROOT / "data" / "agent-traces.jsonl"
 SOLVER = (ROOT / "data" / "system-solver.txt").read_text(encoding="utf-8").strip()
 TUTOR = (ROOT / "data" / "system-tutor.txt").read_text(encoding="utf-8").strip()

@@ -16,6 +16,7 @@
 #include <QComboBox>
 #include <QDoubleSpinBox>
 #include <QLabel>
+#include <QPoint>
 #include <QOverload>
 #include <QSignalBlocker>
 #include <QStackedWidget>
@@ -74,7 +75,7 @@ struct MarginText {
     QColor color;
 };
 
-// Psat(Tc) is a fraction of a pascal above Pc, so one hint said saturation and the other above critical.
+// The spin cannot land on the published critical point. One pascal and one millikelvin still read as that point.
 bool critical_pressure(double pressure) noexcept {
     return std::abs(pressure - undine::CRITICAL_PRESSURE) <= 1.0;
 }
@@ -193,20 +194,11 @@ void MainWindow::tune_spin(QDoubleSpinBox* spin, units::Quantity quantity, int u
     spin->setValue(units::from_si(quantity, unit, si));
 }
 
-void MainWindow::hold_quality(bool critical) {
-    // At the critical point the two phases are one fluid. x is 0 for the calculation and the field stays closed.
-    const double si = critical ? 0.0 : vapor_fraction_;
-    tune_spin(quality_, units::Quantity::Quality, quality_unit_, si);
-    quality_->setEnabled(!critical);
-    quality_units_->setEnabled(!critical);
-}
-
 void MainWindow::recompute() {
     if (mode_ == QueryMode::Assistant) {
         return;
     }
-    saturation_view_      = mode_ == QueryMode::SaturationPressure || mode_ == QueryMode::SaturationTemperature;
-    bool critical_quality = false;
+    saturation_view_ = mode_ == QueryMode::SaturationPressure || mode_ == QueryMode::SaturationTemperature;
     switch (mode_) {
         case QueryMode::PressureTemperature:
             state_ = undine::if97::at(pressure_pa_, temperature_k_);
@@ -221,29 +213,10 @@ void MainWindow::recompute() {
             state_ = undine::if97::atEnthalpyEntropy(enthalpy_j_, entropy_j_);
             break;
         case QueryMode::PressureQuality:
-            if (critical_pressure(pressure_pa_)) {
-                critical_quality = true;
-                saturation_      = undine::if97::saturationAtPressure(undine::CRITICAL_PRESSURE);
-                state_           = saturation_.liquid;
-            }
-            else {
-                state_ = undine::if97::twoPhase(pressure_pa_, vapor_fraction_);
-            }
+            state_ = undine::if97::twoPhase(pressure_pa_, vapor_fraction_);
             break;
         case QueryMode::TemperatureQuality:
-            if (critical_temperature(temperature_k_)) {
-                critical_quality = true;
-                saturation_      = undine::if97::saturationAtPressure(undine::CRITICAL_PRESSURE);
-                state_           = saturation_.liquid;
-            }
-            else {
-                double pressure = undine::if97::saturationPressure(temperature_k_);
-                // Psat(Tc) sits a fraction of a pascal above Pc, and twoPhase then rejects the point.
-                if (std::isfinite(pressure) && pressure > undine::CRITICAL_PRESSURE) {
-                    pressure = undine::CRITICAL_PRESSURE;
-                }
-                state_ = undine::if97::twoPhase(pressure, vapor_fraction_);
-            }
+            state_ = undine::if97::twoPhase(undine::if97::saturationPressure(temperature_k_), vapor_fraction_);
             break;
         case QueryMode::SaturationPressure:
             saturation_ = undine::if97::saturationAtPressure(pressure_pa_);
@@ -254,8 +227,7 @@ void MainWindow::recompute() {
         case QueryMode::Assistant:
             return;
     }
-    hold_quality(critical_quality);
-    if (saturation_view_ || critical_quality) {
+    if (saturation_view_) {
         vessel_->setSaturation(saturation_);
     }
     else {
@@ -268,13 +240,13 @@ void MainWindow::show_margins() {
     double pressure    = pressure_pa_;
     double temperature = temperature_k_;
     if (saturation_view_) {
-        pressure    = saturation_.pressure;
-        temperature = saturation_.temperature;
+        pressure    = saturation_.pressure();
+        temperature = saturation_.temperature();
     }
-    else if (state_.phase != undine::Phase::OutOfRange && std::isfinite(state_.pressure) &&
-             std::isfinite(state_.temperature)) {
-        pressure    = state_.pressure;
-        temperature = state_.temperature;
+    else if (state_.phase() != undine::Phase::OutOfRange && std::isfinite(state_.pressure()) &&
+             std::isfinite(state_.temperature())) {
+        pressure    = state_.pressure();
+        temperature = state_.temperature();
     }
     paint_margin(pressure_margin_, pressure_margin(pressure, temperature, pressure_unit_));
     paint_margin(temperature_margin_, temperature_margin(pressure, temperature, temperature_unit_));
@@ -288,17 +260,17 @@ void MainWindow::remember_place() {
     place.tab = tabs_->tabText(static_cast<int>(mode_));
     if (saturation_view_) {
         place.on_saturation = true;
-        place.pressure      = saturation_.pressure;
-        place.temperature   = saturation_.temperature;
-        place.primary       = saturation_.liquid.region;
-        place.secondary     = saturation_.vapor.region;
-        place.known         = saturation_.liquid.phase != undine::Phase::OutOfRange && std::isfinite(place.pressure) &&
+        place.pressure      = saturation_.pressure();
+        place.temperature   = saturation_.temperature();
+        place.primary       = saturation_.liquid().region();
+        place.secondary     = saturation_.vapor().region();
+        place.known         = saturation_.liquid().phase() != undine::Phase::OutOfRange && std::isfinite(place.pressure) &&
                       std::isfinite(place.temperature);
     }
     else {
-        place.pressure    = state_.pressure;
-        place.temperature = state_.temperature;
-        place.primary     = state_.region;
+        place.pressure    = state_.pressure();
+        place.temperature = state_.temperature();
+        place.primary     = state_.region();
         place.known = std::isfinite(place.pressure) && place.pressure > 0.0 && std::isfinite(place.temperature);
     }
     region_chart_->setPlace(place);
@@ -372,23 +344,23 @@ plot::Setup MainWindow::plot_setup() const {
 }
 
 void MainWindow::open_plot() {
-    if (mode_ == QueryMode::Assistant) {
+    if (static_cast<int>(plot_dialogs_.size()) >= PLOT_WINDOWS) {
         return;
     }
-    if (plot_dialog_ == nullptr) {
-        plot_dialog_ = new plot::PlotDialog(this);
-    }
-    plot_dialog_->setSetup(plot_setup());
-    plot_dialog_->show();
-    plot_dialog_->raise();
-    plot_dialog_->activateWindow();
-}
-
-void MainWindow::sync_plot() {
-    if (plot_dialog_ == nullptr || !plot_dialog_->isVisible() || mode_ == QueryMode::Assistant) {
-        return;
-    }
-    plot_dialog_->setSetup(plot_setup());
+    auto* dialog = new plot::PlotDialog(this);
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    const int shift = static_cast<int>(plot_dialogs_.size()) * 28;
+    plot_dialogs_.push_back(dialog);
+    connect(dialog, &QObject::destroyed, this, [this, dialog] {
+        const auto found = std::find(plot_dialogs_.begin(), plot_dialogs_.end(), dialog);
+        if (found != plot_dialogs_.end()) {
+            plot_dialogs_.erase(found);
+        }
+    });
+    dialog->move(dialog->pos() + QPoint(shift, shift));
+    dialog->show();
+    dialog->raise();
+    dialog->activateWindow();
 }
 
 void MainWindow::apply_mode() {
@@ -463,10 +435,17 @@ void MainWindow::load_tab() {
     tune_spin(quality_, units::Quantity::Quality, quality_unit_, vapor_fraction_);
 }
 
+MainWindow::~MainWindow() {
+    for (plot::PlotDialog* dialog : plot_dialogs_) {
+        dialog->disconnect(this);
+    }
+    plot_dialogs_.clear();
+}
+
 MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     const undine::State seed = undine::if97::at(pressure_pa_, temperature_k_);
-    enthalpy_j_              = seed.enthalpy;
-    entropy_j_               = seed.entropy;
+    enthalpy_j_              = seed.enthalpy();
+    entropy_j_               = seed.entropy();
     TabInput seed_input;
     seed_input.pressure    = pressure_pa_;
     seed_input.temperature = temperature_k_;
@@ -526,7 +505,6 @@ void MainWindow::bind() {
         pressure_unit_ = index;
         tune_spin(pressure_, units::Quantity::Pressure, index, pressure_pa_);
         show_margins();
-        sync_plot();
     });
     connect(temperature_units_, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int index) {
         if (index < 0) {
@@ -535,7 +513,6 @@ void MainWindow::bind() {
         temperature_unit_ = index;
         tune_spin(temperature_, units::Quantity::Temperature, index, temperature_k_);
         show_margins();
-        sync_plot();
     });
     connect(enthalpy_units_, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int index) {
         if (index < 0) {
@@ -543,7 +520,6 @@ void MainWindow::bind() {
         }
         enthalpy_unit_ = index;
         tune_spin(enthalpy_, units::Quantity::Enthalpy, index, enthalpy_j_);
-        sync_plot();
     });
     connect(entropy_units_, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int index) {
         if (index < 0) {
@@ -551,7 +527,6 @@ void MainWindow::bind() {
         }
         entropy_unit_ = index;
         tune_spin(entropy_, units::Quantity::Entropy, index, entropy_j_);
-        sync_plot();
     });
     connect(quality_units_, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int index) {
         if (index < 0) {
@@ -559,7 +534,6 @@ void MainWindow::bind() {
         }
         quality_unit_ = index;
         tune_spin(quality_, units::Quantity::Quality, index, vapor_fraction_);
-        sync_plot();
     });
 }
 

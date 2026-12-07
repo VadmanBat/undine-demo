@@ -29,11 +29,11 @@ bool formula_near(const char* key, const QJsonObject& args, double expected, dou
 
 bool MainWindow::check_formulas() {
     const undine::State inlet  = undine::if97::twoPhase(1.0e6, 0.85);
-    const undine::State outlet = undine::if97::atPressureEntropy(0.1e6, inlet.entropy);
-    const double work          = inlet.enthalpy - outlet.enthalpy;
-    if (!(inlet.enthalpy > 2.0e6 && inlet.enthalpy < 3.0e6) || !(outlet.quality > 0.5 && outlet.quality < 1.0) ||
+    const undine::State outlet = undine::if97::atPressureEntropy(0.1e6, inlet.entropy());
+    const double work          = inlet.enthalpy() - outlet.enthalpy();
+    if (!(inlet.enthalpy() > 2.0e6 && inlet.enthalpy() < 3.0e6) || !(outlet.quality() > 0.5 && outlet.quality() < 1.0) ||
         !(work > 2.0e5)) {
-        std::cout << "turbine h1 " << inlet.enthalpy << " x2 " << outlet.quality << " h2 " << outlet.enthalpy << "\n";
+        std::cout << "turbine h1 " << inlet.enthalpy() << " x2 " << outlet.quality() << " h2 " << outlet.enthalpy() << "\n";
         return false;
     }
 

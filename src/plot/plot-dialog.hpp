@@ -3,56 +3,78 @@
 
 #include "plot/sample.hpp"
 
+#include <array>
 #include <QDialog>
 
 class ChartPanel;
 class Q3DSurface;
+class QCheckBox;
 class QComboBox;
 class QDoubleSpinBox;
 class QLabel;
-class QRadioButton;
 class QStackedWidget;
 class QSurface3DSeries;
+class QTabBar;
 class QWidget;
 
 namespace plot {
 class PlotDialog : public QDialog {
-    Setup setup_{};
-    bool ready_ = false;
-    bool filled_ = false;
+    static constexpr int MODE_COUNT = static_cast<int>(QueryMode::Assistant);
 
-    QComboBox* property_      = nullptr;
-    QComboBox* unit_          = nullptr;
-    QRadioButton* flat_       = nullptr;
-    QRadioButton* spatial_    = nullptr;
-    QComboBox* vary_          = nullptr;
-    QWidget* sweep_row_       = nullptr;
-    QWidget* window_box_      = nullptr;
-    QLabel* domain_hint_      = nullptr;
-    QLabel* fixed_label_      = nullptr;
-    QDoubleSpinBox* fixed_    = nullptr;
-    QLabel* range_a_          = nullptr;
-    QLabel* range_b_          = nullptr;
-    QLabel* to_a_             = nullptr;
-    QLabel* to_b_             = nullptr;
-    QDoubleSpinBox* min_a_    = nullptr;
-    QDoubleSpinBox* max_a_    = nullptr;
-    QDoubleSpinBox* min_b_    = nullptr;
-    QDoubleSpinBox* max_b_    = nullptr;
-    QLabel* status_           = nullptr;
+    // One input of the active tab. A variable sweeps min…max. A constant is a single value.
+    struct Bound {
+        bool variable = true;
+        double minimum = 0;
+        double maximum = 0;
+        double value   = 0;
+    };
+
+    struct TabInput {
+        bool seeded = false;
+        Bound first{};
+        Bound second{};
+    };
+
+    struct ParameterRow {
+        QWidget* host             = nullptr;
+        QCheckBox* variable       = nullptr;
+        QLabel* title             = nullptr;
+        QLabel* min_caption       = nullptr;
+        QLabel* max_caption       = nullptr;
+        QLabel* value_caption     = nullptr;
+        QDoubleSpinBox* minimum   = nullptr;
+        QDoubleSpinBox* maximum   = nullptr;
+        QDoubleSpinBox* value     = nullptr;
+    };
+
+    Setup setup_{};
+    QueryMode mode_ = QueryMode::PressureTemperature;
+    bool ready_     = false;
+    bool filled_    = false;
+    std::array<TabInput, MODE_COUNT> inputs_{};
+
+    QTabBar* tabs_ = nullptr;
+    ParameterRow first_{};
+    ParameterRow second_{};
+    QComboBox* property_ = nullptr;
+    QComboBox* unit_     = nullptr;
+    QLabel* status_      = nullptr;
     QStackedWidget* stack_    = nullptr;
     ChartPanel* chart_        = nullptr;
     QWidget* surface_host_    = nullptr;
     Q3DSurface* surface_      = nullptr;
     QSurface3DSeries* series_ = nullptr;
 
+    void make_row(ParameterRow& row, const QString& name);
     void fill_properties();
     void refill_units();
-    void apply_defaults();
-    void show_fields();
+    void select_mode(QueryMode mode);
+    void capture();
+    void show_parameters();
+    void show_row(ParameterRow& row, const Axis& axis, bool pair);
+    void guard_variable(ParameterRow& changed, ParameterRow& other);
     void arm(QDoubleSpinBox* spin, const Axis& axis, double si);
     [[nodiscard]] double read_si(const QDoubleSpinBox* spin, const Axis& axis) const;
-    void track_fixed();
     void build();
     void ensure_surface();
     void draw_line(const LinePlot& plot, double view_x0, double view_x1);
@@ -60,7 +82,5 @@ class PlotDialog : public QDialog {
 
 public:
     explicit PlotDialog(QWidget* parent = nullptr);
-
-    void setSetup(const Setup& setup);
 };
 }

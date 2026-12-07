@@ -99,14 +99,14 @@ cmake --preset release -DUNDINE_ROOT=path/to/undine
 cmake --build --preset release
 ```
 
-The window is `undine-demo.exe` in the build directory. The build copies the Qt DLLs next to it.
+The window is `undine.exe` in the build directory. The build copies the Qt DLLs next to it.
 
 Headless checks (exit code 0 on success):
 
 ```bash
-undine-demo --self-check
-undine-demo --explain-smoke
-undine-demo --ai-exam
+undine --self-check
+undine --explain-smoke
+undine --ai-exam
 ```
 
 `--self-check` does not need the language model: at 0.1 MPa and 25 °C the phase is liquid and the density is 900–1100 kg/m³; saturation at that pressure yields liquid and vapor; at 1 MPa and x = 0.4 the phase is two-phase; the inverse (P, h) of that liquid returns about 25 °C. It also checks several catalog formulas (LMTD, pump power, Kutateladze burnout at 0.1 MPa, Biasi for a round tube, Dittus–Boelter, a Rankine expansion, residual heat, a pellet temperature drop, and isobaric heating of steam).

@@ -7,7 +7,6 @@
 #include "plot/region-chart.hpp"
 #include "plot/sample.hpp"
 #include "undine/constants.hpp"
-#include "undine/fields.hpp"
 #include "undine/if97.hpp"
 #include "vessel/view/vessel-view.hpp"
 
@@ -15,6 +14,7 @@
 #include <cmath>
 #include <iostream>
 #include <QAbstractButton>
+#include <QCheckBox>
 #include <QButtonGroup>
 #include <QClipboard>
 #include <QComboBox>
@@ -24,6 +24,7 @@
 #include <QImage>
 #include <QJsonDocument>
 #include <QLabel>
+#include <QPushButton>
 #include <QLineEdit>
 #include <QSignalBlocker>
 #include <QTabBar>
@@ -248,8 +249,8 @@ bool MainWindow::selfCheck() {
         setup.pair             = true;
         setup.first.quantity   = units::Quantity::Plain;
         setup.second.quantity  = units::Quantity::Plain;
-        const double vary_min  = saturation.liquid.enthalpy - 150000.0;
-        const double vary_max  = saturation.vapor.enthalpy + 150000.0;
+        const double vary_min  = saturation.liquid().enthalpy() - 150000.0;
+        const double vary_max  = saturation.vapor().enthalpy() + 150000.0;
         const plot::LinePlot temperature =
             plot::sampleLine(setup, plot::Property::Temperature, 0, false, pressure, vary_min, vary_max);
         const plot::LinePlot stepped =
@@ -271,8 +272,8 @@ bool MainWindow::selfCheck() {
             }
             return false;
         };
-        if (temperature.finite != 81 || stepped.finite != 85 || !on_step(saturation.liquid.enthalpy) ||
-            !on_step(saturation.vapor.enthalpy)) {
+        if (temperature.finite != 81 || stepped.finite != 85 || !on_step(saturation.liquid().enthalpy()) ||
+            !on_step(saturation.vapor().enthalpy())) {
             std::cout << "phase step T " << temperature.finite << " dTdh " << stepped.finite << "\n";
             return false;
         }
@@ -305,7 +306,7 @@ bool MainWindow::selfCheck() {
     const undine::State seed = undine::if97::at(0.1e6, 298.15);
     tabs_->setCurrentIndex(static_cast<int>(QueryMode::PressureEnthalpy));
     pressure_->setValue(0.1);
-    enthalpy_->setValue(seed.enthalpy / 1000.0);
+    enthalpy_->setValue(seed.enthalpy() / 1000.0);
     recompute();
     const int temperature_row = row_named(results_, QStringLiteral("Температура"));
     const double shown_t      = cell_number(results_, temperature_row, 1, parsed);
@@ -501,8 +502,8 @@ bool MainWindow::selfCheck() {
         results_->horizontalHeaderItem(0)->text() != QStringLiteral("Свойство") || all_phase != 0 ||
         !(all_phase < all_density && all_density < all_enthalpy && all_enthalpy < all_latent &&
           all_latent < all_viscosity && all_viscosity < all_prandtl && all_prandtl + 1 == all_slope &&
-          all_slope < all_heat && all_heat + 3 == all_curve && all_along + 1 == results_->rowCount()) ||
-        all_heat != results_->rowCount() - 8 || results_->rowCount() != 36 ||
+          all_slope < all_heat && all_heat + 7 == all_curve && all_along + 1 == results_->rowCount()) ||
+        all_heat != results_->rowCount() - 12 || results_->rowCount() != 23 + DERIVATIVE_ROWS ||
         row_named(results_, QStringLiteral("Термические")) >= 0) {
         std::cout << "all rows " << results_->rowCount() << " slope " << all_slope << "\n";
         return false;
@@ -556,13 +557,16 @@ bool MainWindow::selfCheck() {
     const int volume_row               = row_named(results_, QStringLiteral("(∂v/∂p)_h"));
     bool slope_ok                      = false;
     const double slope                 = cell_number(results_, slope_row, 1, slope_ok);
-    const undine::Derivatives expected = undine::if97::derivativesAt(state_);
-    const QString slope_text           = cell_text(results_, slope_row, 1);
+    const int internal_row             = row_named(results_, QStringLiteral("(∂ρ/∂p)_u"));
+    bool internal_ok                   = false;
+    const double internal              = cell_number(results_, internal_row, 1, internal_ok);
+    const undine::State expected = undine::if97::derivativesAt(state_);
+    const QString slope_text     = cell_text(results_, slope_row, 1);
     if (table_view_ != TableView::Derivatives || results_->rowCount() != DERIVATIVE_ROWS ||
         results_->columnCount() != 3 || results_->horizontalHeaderItem(0)->text() != QStringLiteral("Производная") ||
-        cell_text(results_, 0, 2) != QStringLiteral("кг/(м³·Па)") || volume_row < 0 || !slope_ok ||
-        slope_text.contains(QLatin1Char('.')) || !close_enough(slope, expected.dT_dh_p) ||
-        !std::isfinite(undine::Properties{state_, expected}.dv_dp_h()) ||
+        cell_text(results_, 0, 2) != QStringLiteral("кг/(м³·Па)") || volume_row < 0 || !slope_ok || !internal_ok ||
+        slope_text.contains(QLatin1Char('.')) || !close_enough(slope, expected.dT_dh_p()) ||
+        !close_enough(internal, expected.drho_dp_u()) || !std::isfinite(expected.dv_dp_h()) ||
         cell_text(results_, row_named(results_, QStringLiteral("(dT/dp)_нас")), 1) != QStringLiteral("—") ||
         cell_text(results_, row_named(results_, QStringLiteral("(dh/dp)_нас")), 1) != QStringLiteral("—")) {
         std::cout << "derivatives " << slope_text.toStdString() << " rows " << results_->rowCount() << "\n";
@@ -573,15 +577,18 @@ bool MainWindow::selfCheck() {
     pressure_->setValue(1.0);
     quality_->setValue(0.4);
     const int isotherm = row_named(results_, QStringLiteral("(∂T/∂h)_p"));
-    if (cell_text(results_, isotherm, 1) != QStringLiteral("0") || cell_text(results_, 0, 1) == QStringLiteral("—")) {
+    const int energy   = row_named(results_, QStringLiteral("(∂T/∂u)_p"));
+    if (cell_text(results_, isotherm, 1) != QStringLiteral("0") ||
+        cell_text(results_, energy, 1) != QStringLiteral("0") || cell_text(results_, 0, 1) == QStringLiteral("—")) {
         std::cout << "two-phase derivative " << cell_text(results_, isotherm, 1).toStdString() << " / "
+                  << cell_text(results_, energy, 1).toStdString() << " / "
                   << cell_text(results_, 0, 1).toStdString() << "\n";
         return false;
     }
     const int curve_row         = row_named(results_, QStringLiteral("(dT/dp)_нас"));
     bool curve_ok               = false;
     const double curve          = cell_number(results_, curve_row, 1, curve_ok);
-    const double curve_expected = undine::if97::saturationTemperatureSlope(state_.pressure);
+    const double curve_expected = undine::if97::saturationTemperatureSlope(state_.pressure());
     const double curve_scale    = std::max(std::abs(curve_expected), 1.0e-12);
     if (!curve_ok || std::abs(curve - curve_expected) > 1.0e-4 * curve_scale ||
         cell_text(results_, row_named(results_, QStringLiteral("(dh/dp)_нас")), 1) != QStringLiteral("—")) {
@@ -608,11 +615,11 @@ bool MainWindow::selfCheck() {
     bool vapor_ok                             = false;
     const double liquid_slope                 = cell_number(results_, 0, 1, liquid_ok);
     const double vapor_slope                  = cell_number(results_, 0, 2, vapor_ok);
-    const undine::Derivatives liquid_expected = undine::if97::derivativesAt(saturation_.liquid);
-    const undine::Derivatives vapor_expected  = undine::if97::derivativesAt(saturation_.vapor);
+    const undine::State liquid_expected = undine::if97::derivativesAt(saturation_.liquid());
+    const undine::State vapor_expected  = undine::if97::derivativesAt(saturation_.vapor());
     if (results_->columnCount() != 4 || !liquid_ok || !vapor_ok ||
-        !close_enough(liquid_slope, liquid_expected.drho_dp_h) ||
-        !close_enough(vapor_slope, vapor_expected.drho_dp_h) ||
+        !close_enough(liquid_slope, liquid_expected.drho_dp_h()) ||
+        !close_enough(vapor_slope, vapor_expected.drho_dp_h()) ||
         std::abs(liquid_slope - vapor_slope) <= 1.0e-4 * std::max(std::abs(liquid_slope), std::abs(vapor_slope)) ||
         cell_text(results_, 0, 3) != QStringLiteral("кг/(м³·Па)")) {
         std::cout << "saturation derivatives " << cell_text(results_, 0, 1).toStdString() << " / "
@@ -629,11 +636,11 @@ bool MainWindow::selfCheck() {
     const double curve_vapor      = cell_number(results_, saturation_curve, 2, curve_vapor_ok);
     const double along_liquid     = cell_number(results_, saturation_along, 1, along_liquid_ok);
     const double along_vapor      = cell_number(results_, saturation_along, 2, along_vapor_ok);
-    const double saturation_slope = undine::if97::saturationTemperatureSlope(saturation_.pressure);
+    const double saturation_slope = undine::if97::saturationTemperatureSlope(saturation_.pressure());
     if (!curve_liquid_ok || !curve_vapor_ok || !along_liquid_ok || !along_vapor_ok ||
         !close_enough(curve_liquid, saturation_slope) || !close_enough(curve_vapor, saturation_slope) ||
-        !close_enough(along_liquid, saturation_.liquid.saturationEnthalpyPressure(saturation_slope)) ||
-        !close_enough(along_vapor, saturation_.vapor.saturationEnthalpyPressure(saturation_slope)) ||
+        !close_enough(along_liquid, saturation_.liquid().saturationEnthalpyPressure(saturation_slope)) ||
+        !close_enough(along_vapor, saturation_.vapor().saturationEnthalpyPressure(saturation_slope)) ||
         std::abs(along_liquid - along_vapor) <= 1.0e-4 * std::max(std::abs(along_liquid), std::abs(along_vapor))) {
         std::cout << "saturation line " << cell_text(results_, saturation_along, 1).toStdString() << " / "
                   << cell_text(results_, saturation_along, 2).toStdString() << "\n";
@@ -670,13 +677,13 @@ bool MainWindow::selfCheck() {
     }
     enthalpy_->setValue(500.0);
     tabs_->setCurrentIndex(static_cast<int>(QueryMode::EnthalpyEntropy));
-    if (std::abs(enthalpy_->value() - seed.enthalpy / 1000.0) > 5e-4) {
+    if (std::abs(enthalpy_->value() - seed.enthalpy() / 1000.0) > 5e-4) {
         std::cout << "shared enthalpy " << enthalpy_->value() << "\n";
         return false;
     }
     entropy_->setValue(1.5);
     tabs_->setCurrentIndex(static_cast<int>(QueryMode::PressureEntropy));
-    if (std::abs(entropy_->value() - seed.entropy / 1000.0) > 5e-6) {
+    if (std::abs(entropy_->value() - seed.entropy() / 1000.0) > 5e-6) {
         std::cout << "shared entropy " << entropy_->value() << "\n";
         return false;
     }
@@ -738,15 +745,17 @@ bool MainWindow::selfCheck() {
         return false;
     }
     show_view(TableView::All);
-    const auto broken = [this](const QString& name) {
-        const int row = row_named(results_, name);
-        return cell_text(results_, row, 1) != QStringLiteral("—") || cell_text(results_, row, 2) != QStringLiteral("—");
+    const auto diverges = [this](const QString& name) {
+        const int row  = row_named(results_, name);
+        bool left_ok   = false;
+        bool right_ok  = false;
+        const double left  = cell_number(results_, row, 1, left_ok);
+        const double right = cell_number(results_, row, 2, right_ok);
+        return left_ok && right_ok && left > 1000.0 && right > 1000.0;
     };
     const int heat_row      = row_named(results_, QStringLiteral("Изохорная теплоёмкость"));
     const int kept_enthalpy = row_named(results_, QStringLiteral("Энтальпия"));
-    if (broken(QStringLiteral("Изобарная теплоёмкость")) || broken(QStringLiteral("Объёмное расширение")) ||
-        broken(QStringLiteral("Изотермическая сжимаемость")) || broken(QStringLiteral("Показатель адиабаты")) ||
-        broken(QStringLiteral("Число Прандтля")) || broken(QStringLiteral("Коэффициент Джоуля–Томсона")) ||
+    if (!diverges(QStringLiteral("Изобарная теплоёмкость")) || !diverges(QStringLiteral("Объёмное расширение")) ||
         cell_text(results_, heat_row, 1) == QStringLiteral("—") ||
         cell_text(results_, kept_enthalpy, 1) == QStringLiteral("—")) {
         std::cout << "critical cells "
@@ -792,8 +801,8 @@ bool MainWindow::selfCheck() {
     const bool quality_pressure_open = pressure_->maximum() < 50.0;
     tabs_->setCurrentIndex(static_cast<int>(QueryMode::PressureQuality));
     if (std::abs(pressure_->maximum() - pressure_cap) > 1e-6 || pressure_->value() > pressure_cap + 1e-6 ||
-        quality_pressure_open || quality_->isEnabled() || quality_units_->isEnabled() ||
-        std::abs(quality_->value()) > 1e-9) {
+        quality_pressure_open || !quality_->isEnabled() || !quality_units_->isEnabled() ||
+        std::abs(quality_->value() - 0.25) > 1e-9) {
         std::cout << "quality pressure max " << pressure_->maximum() << " value " << pressure_->value() << " x "
                   << quality_->value() << "\n";
         return false;
@@ -810,7 +819,7 @@ bool MainWindow::selfCheck() {
     const bool quality_temperature_open = temperature_->maximum() < 1000.0;
     tabs_->setCurrentIndex(static_cast<int>(QueryMode::TemperatureQuality));
     if (std::abs(temperature_->maximum() - temperature_cap) > 1e-4 || temperature_->value() > temperature_cap + 1e-4 ||
-        quality_temperature_open || quality_->isEnabled() || quality_units_->isEnabled() ||
+        quality_temperature_open || !quality_->isEnabled() || !quality_units_->isEnabled() ||
         std::abs(quality_->value()) > 1e-9 || !temperature_margin_->text().contains(QStringLiteral("критическая")) ||
         !pressure_margin_->text().contains(QStringLiteral("критическая"))) {
         std::cout << "quality temperature max " << temperature_->maximum() << " value " << temperature_->value()
@@ -818,47 +827,101 @@ bool MainWindow::selfCheck() {
                   << pressure_margin_->text().toStdString() << "\n";
         return false;
     }
-    hide();
-    QGuiApplication::processEvents();
-    const auto grab_vessel = [this] {
-        // The panel layout rewrites a plain resize when the temperature row opens.
-        const QSizePolicy policy = vessel_->sizePolicy();
-        const QSize minimum      = vessel_->minimumSize();
-        const QSize maximum      = vessel_->maximumSize();
-        vessel_->setFixedSize(360, 320);
-        QImage image(vessel_->size(), QImage::Format_RGB32);
-        image.fill(Qt::black);
-        vessel_->render(&image);
-        vessel_->setMinimumSize(minimum);
-        vessel_->setMaximumSize(maximum);
-        vessel_->setSizePolicy(policy);
-        return image;
-    };
-    const auto mismatch = [](const QImage& left, const QImage& right) {
-        if (left.size() != right.size()) {
-            return -1;
+    const int phase_row = row_named(results_, QStringLiteral("Фаза"));
+    if (cell_text(results_, phase_row, 1) != QStringLiteral("Жидкость")) {
+        std::cout << "critical temperature phase " << cell_text(results_, phase_row, 1).toStdString() << "\n";
+        return false;
+    }
+    tabs_->setCurrentIndex(static_cast<int>(QueryMode::PressureQuality));
+    if (cell_text(results_, phase_row, 1) != QStringLiteral("Двухфазное") ||
+        std::abs(quality_->value() - 0.25) > 1e-9) {
+        std::cout << "critical pressure phase " << cell_text(results_, phase_row, 1).toStdString() << " x "
+                  << quality_->value() << "\n";
+        return false;
+    }
+
+    open_plot();
+    QWidget* graph = nullptr;
+    const auto widgets = findChildren<QWidget*>();
+    for (QWidget* widget : widgets) {
+        if (widget->windowTitle() == QStringLiteral("Графики")) {
+            graph = widget;
+            break;
         }
-        int count = 0;
-        for (int y = 0; y < left.height(); ++y) {
-            for (int x = 0; x < left.width(); ++x) {
-                if (left.pixel(x, y) != right.pixel(x, y)) {
-                    ++count;
-                }
+    }
+    auto* plot_tabs = graph == nullptr ? nullptr : graph->findChild<QTabBar*>();
+    auto* vary_first  = graph == nullptr ? nullptr : graph->findChild<QCheckBox*>(QStringLiteral("plotVary0"));
+    auto* vary_second = graph == nullptr ? nullptr : graph->findChild<QCheckBox*>(QStringLiteral("plotVary1"));
+    if (plot_tabs == nullptr || plot_tabs->count() != 8 || plot_tabs->tabText(0) != QStringLiteral("P, T") ||
+        plot_tabs->tabText(6) != QStringLiteral("насыщ. P") || vary_first == nullptr || vary_second == nullptr ||
+        !vary_first->isChecked() || vary_second->isChecked() ||
+        vary_first->text() != QStringLiteral("переменный") || vary_second->text() != QStringLiteral("постоянный")) {
+        std::cout << "plot window\n";
+        return false;
+    }
+    bool saw_from = false;
+    bool saw_to   = false;
+    for (QLabel* label : graph->findChildren<QLabel*>()) {
+        saw_from = saw_from || label->text() == QStringLiteral("от");
+        saw_to   = saw_to || label->text() == QStringLiteral("до");
+    }
+    if (!saw_from || !saw_to) {
+        std::cout << "plot range\n";
+        return false;
+    }
+    vary_first->setChecked(false);
+    if (vary_first->isChecked() || !vary_second->isChecked() || vary_second->text() != QStringLiteral("переменный") ||
+        vary_first->text() != QStringLiteral("постоянный")) {
+        std::cout << "plot pair " << vary_first->text().toStdString() << " / " << vary_second->text().toStdString()
+                  << "\n";
+        return false;
+    }
+    plot_tabs->setCurrentIndex(6);
+    if (plot_tabs->currentIndex() != 6 || vary_first->isVisible() || vary_second->isVisible()) {
+        std::cout << "plot saturation\n";
+        return false;
+    }
+    auto* build = graph->findChild<QPushButton*>(QStringLiteral("plotBuild"));
+    if (build == nullptr) {
+        std::cout << "plot build\n";
+        return false;
+    }
+    build->click();
+    QLabel* plot_status = nullptr;
+    const auto labels = graph->findChildren<QLabel*>();
+    for (QLabel* label : labels) {
+        if (label->text().contains(QStringLiteral("Точек:"))) {
+            plot_status = label;
+            break;
+        }
+    }
+    if (plot_status == nullptr) {
+        std::cout << "plot curve\n";
+        return false;
+    }
+    for (int extra = 0; extra < 12; ++extra) {
+        open_plot();
+    }
+    const auto count_graphs = [this] {
+        int graphs = 0;
+        for (QWidget* widget : findChildren<QWidget*>()) {
+            if (widget->isVisible() && widget->windowTitle() == QStringLiteral("Графики")) {
+                ++graphs;
             }
         }
-        return count;
+        return graphs;
     };
-    tabs_->setCurrentIndex(static_cast<int>(QueryMode::SaturationPressure));
-    const QImage saturation_vessel = grab_vessel();
-    tabs_->setCurrentIndex(static_cast<int>(QueryMode::PressureQuality));
-    const QImage pressure_vessel = grab_vessel();
-    tabs_->setCurrentIndex(static_cast<int>(QueryMode::TemperatureQuality));
-    const QImage temperature_vessel = grab_vessel();
-    const int pressure_diff         = mismatch(saturation_vessel, pressure_vessel);
-    const int temperature_diff      = mismatch(saturation_vessel, temperature_vessel);
-    if (pressure_diff != 0 || temperature_diff != 0) {
-        std::cout << "critical vessel " << pressure_diff << " " << temperature_diff << "\n";
+    if (count_graphs() != 10) {
+        std::cout << "plot count " << count_graphs() << "\n";
         return false;
+    }
+    while (count_graphs() > 0) {
+        for (QWidget* widget : findChildren<QWidget*>()) {
+            if (widget->isVisible() && widget->windowTitle() == QStringLiteral("Графики")) {
+                widget->close();
+                break;
+            }
+        }
     }
     return true;
 }

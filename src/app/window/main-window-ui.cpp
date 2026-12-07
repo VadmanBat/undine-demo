@@ -392,12 +392,9 @@ void MainWindow::build_ui() {
     nav->addWidget(tabs_, 1);
     auto* plot = new QPushButton(QStringLiteral("График"), central);
     plot->setObjectName(QStringLiteral("plotBtn"));
-    plot->setToolTip(QStringLiteral("График свойства по параметрам этой вкладки"));
+    plot->setToolTip(QStringLiteral("Отдельное окно графиков"));
     plot->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
     connect(plot, &QPushButton::clicked, this, [this] { open_plot(); });
-    connect(tabs_, &QTabBar::currentChanged, plot, [plot](int index) {
-        plot->setEnabled(index != static_cast<int>(QueryMode::Assistant));
-    });
     nav->addWidget(plot, 0, Qt::AlignVCenter);
     root->addLayout(nav);
 

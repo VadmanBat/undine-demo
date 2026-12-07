@@ -1,6 +1,5 @@
 // Created by Vadim on 07.10.2026.
 
-#include "undine/equilibrium.hpp"
 #include "undine/if97.hpp"
 #include "vessel/view/vessel-field.hpp"
 #include "vessel/view/vessel-view.hpp"
@@ -22,27 +21,27 @@ using namespace vessel;
 VesselView::Target VesselView::from_quality(double pressure, double quality) const {
     const undine::Saturation saturation = undine::if97::saturationAtPressure(pressure);
     Target target;
-    if (saturation.liquid.phase == undine::Phase::OutOfRange || !(saturation.liquid.density > 0.0) ||
-        !(saturation.vapor.density > 0.0)) {
+    if (saturation.liquid().phase() == undine::Phase::OutOfRange || !(saturation.liquid().density() > 0.0) ||
+        !(saturation.vapor().density() > 0.0)) {
         target.regime  = Regime::Invalid;
         target.caption = QStringLiteral("Вне диапазона");
         target.accent  = accent_of(undine::Phase::OutOfRange);
         return target;
     }
     const double vapor_mass = std::isfinite(quality) ? clamp01(quality) : 0.0;
-    const double contrast   = contrast_of(saturation.liquid.density, saturation.vapor.density);
-    target.heat             = heat_of(saturation.temperature);
-    target.wall             = wall_of(saturation.temperature);
-    target.motion           = motion_of(saturation.temperature, 0.0, 0.0);
+    const double contrast   = contrast_of(saturation.liquid().density(), saturation.vapor().density());
+    target.heat             = heat_of(saturation.temperature());
+    target.wall             = wall_of(saturation.temperature());
+    target.motion           = motion_of(saturation.temperature(), 0.0, 0.0);
     target.contrast         = contrast;
-    target.haze             = clamp01(haze_of(saturation.vapor.density) * (0.84 + 0.32 * vapor_mass));
-    target.capillary  = capillary_px(saturation.surface_tension, saturation.liquid.density, saturation.vapor.density);
+    target.haze             = clamp01(haze_of(saturation.vapor().density()) * (0.84 + 0.32 * vapor_mass));
+    target.capillary  = capillary_px(saturation.surfaceTension(), saturation.liquid().density(), saturation.vapor().density());
     target.has_liquid = true;
-    target.liquid_density  = saturation.liquid.density;
-    target.vapor_density   = saturation.vapor.density;
-    target.viscosity       = saturation.liquid.viscosity;
-    target.vapor_viscosity = saturation.vapor.viscosity;
-    target.tension         = saturation.surface_tension;
+    target.liquid_density  = saturation.liquid().density();
+    target.vapor_density   = saturation.vapor().density();
+    target.viscosity       = saturation.liquid().viscosity();
+    target.vapor_viscosity = saturation.vapor().viscosity();
+    target.tension         = saturation.surfaceTension();
     if (vapor_mass <= 0.0) {
         target.regime   = Regime::Liquid;
         target.fraction = 1.0;
@@ -61,14 +60,14 @@ VesselView::Target VesselView::from_quality(double pressure, double quality) con
         target.caption  = QStringLiteral("Сухой насыщенный пар");
         return target;
     }
-    const double filled = liquid_volume_fraction(vapor_mass, saturation.liquid.density, saturation.vapor.density);
+    const double filled = liquid_volume_fraction(vapor_mass, saturation.liquid().density(), saturation.vapor().density());
     const double span   = 4.0 * filled * (1.0 - filled);
     target.regime       = Regime::Mixture;
     target.fraction     = filled;
     target.body         = filled;
     target.boil         = (0.22 + 0.78 * span) * contrast;
-    target.motion       = motion_of(saturation.temperature, saturation.liquid.density - saturation.vapor.density,
-                                    saturation.liquid.viscosity);
+    target.motion       = motion_of(saturation.temperature(), saturation.liquid().density() - saturation.vapor().density(),
+                                    saturation.liquid().viscosity());
     target.bubble_scale = bubble_radius_scale(pressure, target.capillary, contrast);
     target.bubble_rate  = bubble_spawn_rate(pressure, contrast);
     target.accent       = accent_of(undine::Phase::TwoPhase);

@@ -8,6 +8,7 @@
 
 #include <array>
 #include <cstdint>
+#include <vector>
 #include <QMainWindow>
 
 class ExplainPanel;
@@ -26,7 +27,7 @@ class QWidget;
 class VesselView;
 
 // The first sheet lists every property in the same order. The others follow the usual
-// split for water and steam: state, thermal, caloric, transport, the (p, h) derivatives,
+// split for water and steam: state, thermal, caloric, transport, the point derivatives,
 // and the saturation-curve slopes.
 enum class TableView : std::uint8_t { All, State, Thermal, Caloric, Transport, Derivatives };
 
@@ -34,10 +35,11 @@ class MainWindow : public QMainWindow {
     Q_OBJECT
 
     static constexpr int UNIT_SLOTS                 = 24;
-    static constexpr int PH_DERIVATIVE_ROWS         = 8;
+    static constexpr int STATE_DERIVATIVE_ROWS      = 12;
     static constexpr int SATURATION_DERIVATIVE_ROWS = 5;
-    static constexpr int DERIVATIVE_ROWS            = PH_DERIVATIVE_ROWS + SATURATION_DERIVATIVE_ROWS;
+    static constexpr int DERIVATIVE_ROWS            = STATE_DERIVATIVE_ROWS + SATURATION_DERIVATIVE_ROWS;
     static constexpr int INPUT_COUNT                = static_cast<int>(QueryMode::Assistant);
+    static constexpr int PLOT_WINDOWS               = 10;
 
     // One copy of the typed values per property tab. The spins show the active copy.
     struct TabInput {
@@ -93,7 +95,7 @@ class MainWindow : public QMainWindow {
     QWidget* regions_page_        = nullptr;
     QTableWidget* regions_        = nullptr;
     plot::RegionChart* region_chart_ = nullptr;
-    plot::PlotDialog* plot_dialog_   = nullptr;
+    std::vector<plot::PlotDialog*> plot_dialogs_;
     int regions_tab_              = -1;
     ExplainPanel* explain_        = nullptr;
 
@@ -104,7 +106,6 @@ class MainWindow : public QMainWindow {
     void recompute();
     void present();
     void open_plot();
-    void sync_plot();
     void remember_place();
     [[nodiscard]] plot::Setup plot_setup() const;
     void rebuild_table();
@@ -116,13 +117,13 @@ class MainWindow : public QMainWindow {
     void mark_regions();
     void show_margins();
     void tune_spin(QDoubleSpinBox* spin, units::Quantity quantity, int unit, double si);
-    void hold_quality(bool critical);
     void store_tab();
     void load_tab();
     [[nodiscard]] bool check_formulas();
 
 public:
     explicit MainWindow(QWidget* parent = nullptr);
+    ~MainWindow() override;
 
     [[nodiscard]] bool selfCheck();
     void startExplain();

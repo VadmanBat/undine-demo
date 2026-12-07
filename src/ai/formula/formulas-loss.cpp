@@ -16,7 +16,7 @@ QString calc_loss(const QJsonObject& args) {
         if (!bad.isEmpty()) {
             return bad;
         }
-        density  = flow.state.density;
+        density  = flow.state.density();
         velocity = flow.velocity;
     }
     QJsonObject object;
@@ -65,10 +65,10 @@ QString calc_head(const QJsonObject& args) {
             return bad;
         }
         const undine::State state = undine::if97::at(pressure * 1.0e6, temperature + 273.15);
-        if (!(state.density > 0.0)) {
+        if (!(state.density() > 0.0)) {
             return fail("нет плотности IF97");
         }
-        density = state.density;
+        density = state.density();
     }
     QJsonObject object;
     put_num(object, "dp_Pa", density * GRAVITY * rise);
@@ -104,12 +104,12 @@ QString calc_joukowsky(const QJsonObject& args) {
         return bad;
     }
     const undine::State state = undine::if97::at(pressure * 1.0e6, temperature + 273.15);
-    if (!(state.density > 0.0) || !(state.speed_of_sound > 0.0)) {
+    if (!(state.density() > 0.0) || !(state.speedOfSound() > 0.0)) {
         return fail("нет плотности или скорости звука IF97");
     }
     QJsonObject object;
-    put_num(object, "a_m_s", state.speed_of_sound);
-    put_num(object, "dp_Pa", state.density * state.speed_of_sound * std::abs(delta_v));
+    put_num(object, "a_m_s", state.speedOfSound());
+    put_num(object, "dp_Pa", state.density() * state.speedOfSound() * std::abs(delta_v));
     object.insert(QStringLiteral("note"), QString::fromUtf8("Жуковский, прямой гидравлический удар в жёсткой трубе"));
     return pack(object);
 }

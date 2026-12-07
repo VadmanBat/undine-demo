@@ -14,7 +14,7 @@
 #include <QDoubleSpinBox>
 #include <QLabel>
 #include <QLinearGradient>
-#include <QRadioButton>
+#include <QCheckBox>
 #include <QStackedWidget>
 #include <QVector3D>
 #include <QSizePolicy>
@@ -236,7 +236,7 @@ void PlotDialog::draw_line(const LinePlot& plot, double view_x0, double view_x1)
         chart_->addMarker(marker.x, marker.y, marker.name);
     }
     if (plot.finite <= 0 || plot.curves.empty()) {
-        status_->setText(QStringLiteral("На допустимом диапазоне свойство не определено."));
+        status_->setText(QStringLiteral("В заданных пределах свойство не определено."));
         stack_->setCurrentWidget(chart_);
         return;
     }
@@ -249,14 +249,13 @@ void PlotDialog::draw_line(const LinePlot& plot, double view_x0, double view_x1)
     const ValueSpan inside = y_inside(plot, x0, x1);
     if (!inside.any) {
         chart_->fitAxes(x0, x1, plot.y_min, plot.y_max);
-        status_->setText(QStringLiteral(
-            "В этом окне свойство не определено. Сдвиньте график: кривая посчитана на всём диапазоне."));
+        status_->setText(QStringLiteral("В заданных пределах свойство не определено."));
         stack_->setCurrentWidget(chart_);
         return;
     }
     chart_->fitAxes(x0, x1, inside.lo, inside.hi);
-    QString text = QStringLiteral("Точек: %1 по всему диапазону. Пропуски — вне области. Колесо масштабирует, "
-                                  "пробел переключает сдвиг, двойной щелчок возвращает окно.")
+    QString text = QStringLiteral("Точек: %1. Пропуски — вне области. Колесо масштабирует, пробел переключает сдвиг, "
+                                  "двойной щелчок возвращает окно.")
                        .arg(plot.finite);
     if (!bands.empty()) {
         text += QStringLiteral(" Фон показывает фазу.");
@@ -267,7 +266,7 @@ void PlotDialog::draw_line(const LinePlot& plot, double view_x0, double view_x1)
 
 void PlotDialog::draw_surface(const SurfacePlot& plot) {
     if (plot.finite <= 0 || plot.x.size() < 2 || plot.z.size() < 2) {
-        status_->setText(QStringLiteral("На допустимом диапазоне поверхность не определена."));
+        status_->setText(QStringLiteral("В заданных пределах поверхность не определена."));
         stack_->setCurrentWidget(chart_);
         return;
     }
@@ -313,30 +312,31 @@ void PlotDialog::build() {
     if (!ready_) {
         return;
     }
-    const int index = std::clamp(property_->currentIndex(), 0, propertyCount() - 1);
+    const int index         = std::clamp(property_->currentIndex(), 0, propertyCount() - 1);
     const Property property = static_cast<Property>(index);
     const int unit          = unit_->isVisible() ? std::max(0, unit_->currentIndex()) : 0;
-    const bool spatial      = setup_.pair && spatial_->isChecked();
+    const bool vary_first   = !setup_.pair || first_.variable->isChecked();
+    const bool vary_second  = setup_.pair && second_.variable->isChecked();
     QApplication::setOverrideCursor(Qt::WaitCursor);
-    if (spatial) {
-        const double first_min  = ordered_min(read_si(min_a_, setup_.first), read_si(max_a_, setup_.first));
-        const double first_max  = ordered_max(read_si(min_a_, setup_.first), read_si(max_a_, setup_.first));
-        const double second_min = ordered_min(read_si(min_b_, setup_.second), read_si(max_b_, setup_.second));
-        const double second_max = ordered_max(read_si(min_b_, setup_.second), read_si(max_b_, setup_.second));
+    if (vary_first && vary_second) {
+        const double first_min  = ordered_min(read_si(first_.minimum, setup_.first), read_si(first_.maximum, setup_.first));
+        const double first_max  = ordered_max(read_si(first_.minimum, setup_.first), read_si(first_.maximum, setup_.first));
+        const double second_min = ordered_min(read_si(second_.minimum, setup_.second), read_si(second_.maximum, setup_.second));
+        const double second_max = ordered_max(read_si(second_.minimum, setup_.second), read_si(second_.maximum, setup_.second));
         draw_surface(sampleSurface(setup_, property, unit, first_min, first_max, second_min, second_max));
     }
     else {
-        const bool vary_first = !setup_.pair || vary_->currentIndex() <= 0;
-        const Axis& moving    = vary_first ? setup_.first : setup_.second;
-        const Axis& held      = vary_first ? setup_.second : setup_.first;
-        QDoubleSpinBox* min_spin = vary_first || !setup_.pair ? min_a_ : min_b_;
-        QDoubleSpinBox* max_spin = vary_first || !setup_.pair ? max_a_ : max_b_;
-        const double view_lo = ordered_min(read_si(min_spin, moving), read_si(max_spin, moving));
-        const double view_hi = ordered_max(read_si(min_spin, moving), read_si(max_spin, moving));
-        const double fixed   = setup_.pair ? read_si(fixed_, held) : moving.si;
+        const bool moving_first       = vary_first || !setup_.pair;
+        const Axis& moving            = moving_first ? setup_.first : setup_.second;
+        const ParameterRow& moving_row = moving_first ? first_ : second_;
+        const double view_lo = ordered_min(read_si(moving_row.minimum, moving), read_si(moving_row.maximum, moving));
+        const double view_hi = ordered_max(read_si(moving_row.minimum, moving), read_si(moving_row.maximum, moving));
+        const double fixed    = !setup_.pair ? 0.0
+                                           : read_si(moving_first ? second_.value : first_.value,
+                                                     moving_first ? setup_.second : setup_.first);
         const double shown_lo = units::from_si(moving.quantity, moving.unit, view_lo);
         const double shown_hi = units::from_si(moving.quantity, moving.unit, view_hi);
-        draw_line(sampleLine(setup_, property, unit, vary_first, fixed, moving.si_min, moving.si_max),
+        draw_line(sampleLine(setup_, property, unit, moving_first, fixed, view_lo, view_hi),
                   std::min(shown_lo, shown_hi), std::max(shown_lo, shown_hi));
     }
     QApplication::restoreOverrideCursor();

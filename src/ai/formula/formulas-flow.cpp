@@ -7,7 +7,7 @@ void put_flow(QJsonObject& object, const Flow& flow) {
     put_num(object, "Re", flow.reynolds);
     put_num(object, "Pr", flow.state.prandtl());
     put_num(object, "v_m_s", flow.velocity);
-    put_num(object, "rho_kg_m3", flow.state.density);
+    put_num(object, "rho_kg_m3", flow.state.density());
 }
 
 namespace {
@@ -41,7 +41,7 @@ QString calc_reynolds(const QJsonObject& args) {
     QJsonObject object;
     put_flow(object, flow);
     put_num(object, "Pe", flow.reynolds * flow.state.prandtl());
-    put_num(object, "nu_m2_s", flow.state.viscosity / flow.state.density);
+    put_num(object, "nu_m2_s", flow.state.viscosity() / flow.state.density());
     return pack(object);
 }
 
@@ -80,7 +80,7 @@ QString calc_darcy(const QJsonObject& args) {
             lambda = filonenko_lambda(flow.reynolds);
         }
     }
-    const double drop_per_m = lambda / flow.diameter * flow.state.density * flow.velocity * flow.velocity / 2.0;
+    const double drop_per_m = lambda / flow.diameter * flow.state.density() * flow.velocity * flow.velocity / 2.0;
     QJsonObject object;
     put_flow(object, flow);
     put_num(object, "lambda_darcy", lambda);

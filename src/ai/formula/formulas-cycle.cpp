@@ -36,34 +36,34 @@ QString calc_rankine(const QJsonObject& args) {
     else {
         return fail("передай либо x на входе, либо T1_C, но не оба");
     }
-    if (inlet.phase == undine::Phase::OutOfRange) {
+    if (inlet.phase() == undine::Phase::OutOfRange) {
         return fail("вход вне области IF97");
     }
-    const undine::State isentropic = undine::if97::atPressureEntropy(outlet_p * 1.0e6, inlet.entropy);
-    if (isentropic.phase == undine::Phase::OutOfRange) {
+    const undine::State isentropic = undine::if97::atPressureEntropy(outlet_p * 1.0e6, inlet.entropy());
+    if (isentropic.phase() == undine::Phase::OutOfRange) {
         return fail("изоэнтропный выход вне области IF97");
     }
-    const double outlet_enthalpy = inlet.enthalpy - efficiency * (inlet.enthalpy - isentropic.enthalpy);
+    const double outlet_enthalpy = inlet.enthalpy() - efficiency * (inlet.enthalpy() - isentropic.enthalpy());
     const undine::State outlet   = undine::if97::atPressureEnthalpy(outlet_p * 1.0e6, outlet_enthalpy);
     QJsonObject object;
-    put_num(object, "h1_kJ_kg", inlet.enthalpy / 1000.0);
-    put_num(object, "s_kJ_kgK", inlet.entropy / 1000.0);
-    put_num(object, "h2s_kJ_kg", isentropic.enthalpy / 1000.0);
+    put_num(object, "h1_kJ_kg", inlet.enthalpy() / 1000.0);
+    put_num(object, "s_kJ_kgK", inlet.entropy() / 1000.0);
+    put_num(object, "h2s_kJ_kg", isentropic.enthalpy() / 1000.0);
     put_num(object, "h2_kJ_kg", outlet_enthalpy / 1000.0);
-    put_num(object, "l_kJ_kg", (inlet.enthalpy - outlet_enthalpy) / 1000.0);
-    if (outlet.phase != undine::Phase::OutOfRange) {
-        put_num(object, "x2", outlet.quality);
-        put_num(object, "T2_C", outlet.temperature - 273.15);
+    put_num(object, "l_kJ_kg", (inlet.enthalpy() - outlet_enthalpy) / 1000.0);
+    if (outlet.phase() != undine::Phase::OutOfRange) {
+        put_num(object, "x2", outlet.quality());
+        put_num(object, "T2_C", outlet.temperature() - 273.15);
     }
     double feed = 0;
     if (pick_num(args, {"h_fw_kJ_kg"}, feed)) {
-        const double heat = inlet.enthalpy / 1000.0 - feed;
+        const double heat = inlet.enthalpy() / 1000.0 - feed;
         put_num(object, "q_kJ_kg", heat);
         if (heat > 0.0) {
-            put_num(object, "eta", (inlet.enthalpy / 1000.0 - outlet_enthalpy / 1000.0) / heat);
+            put_num(object, "eta", (inlet.enthalpy() / 1000.0 - outlet_enthalpy / 1000.0) / heat);
         }
     }
-    put_num(object, "d_kg_kWh", 3600.0 / ((inlet.enthalpy - outlet_enthalpy) / 1000.0));
+    put_num(object, "d_kg_kWh", 3600.0 / ((inlet.enthalpy() - outlet_enthalpy) / 1000.0));
     return pack(object);
 }
 
@@ -88,8 +88,8 @@ QString calc_pump(const QJsonObject& args) {
     double temperature = 0;
     if (pick_num(args, {"p_MPa"}, pressure) && pick_num(args, {"T_C"}, temperature)) {
         const undine::State state = undine::if97::at(pressure * 1.0e6, temperature + 273.15);
-        if (state.density > 0.0) {
-            put_num(object, "H_m", rise / (state.density * GRAVITY));
+        if (state.density() > 0.0) {
+            put_num(object, "H_m", rise / (state.density() * GRAVITY));
         }
     }
     return pack(object);
@@ -114,14 +114,14 @@ QString calc_npsh(const QJsonObject& args) {
     if (!sat_bad.isEmpty()) {
         return sat_bad;
     }
-    if (!(state.density > 0.0)) {
+    if (!(state.density() > 0.0)) {
         return fail("нет плотности");
     }
     const double head =
-        (inlet - sat.pressure / 1.0e6) * 1.0e6 / (state.density * GRAVITY) + velocity * velocity / (2.0 * GRAVITY);
+        (inlet - sat.pressure() / 1.0e6) * 1.0e6 / (state.density() * GRAVITY) + velocity * velocity / (2.0 * GRAVITY);
     QJsonObject object;
     put_num(object, "NPSH_m", head);
-    put_num(object, "p_sat_MPa", sat.pressure / 1.0e6);
+    put_num(object, "p_sat_MPa", sat.pressure() / 1.0e6);
     object.insert(QStringLiteral("note"), QString::fromUtf8("p_in_MPa — абсолютное статическое давление на входе"));
     return pack(object);
 }
@@ -140,13 +140,13 @@ QString calc_sg(const QJsonObject& args) {
         return bad;
     }
     const undine::State steam = undine::if97::twoPhase(pressure * 1.0e6, quality);
-    if (steam.phase == undine::Phase::OutOfRange) {
+    if (steam.phase() == undine::Phase::OutOfRange) {
         return fail("пар вне области IF97");
     }
-    const double power = flow * (steam.enthalpy - feed * 1000.0);
+    const double power = flow * (steam.enthalpy() - feed * 1000.0);
     QJsonObject object;
     put_num(object, "Q_W", power);
-    put_num(object, "h_steam_kJ_kg", steam.enthalpy / 1000.0);
+    put_num(object, "h_steam_kJ_kg", steam.enthalpy() / 1000.0);
     return pack(object);
 }
 
@@ -165,12 +165,12 @@ QString calc_primary(const QJsonObject& args) {
     }
     const undine::State hot_state  = undine::if97::at(pressure * 1.0e6, hot + 273.15);
     const undine::State cold_state = undine::if97::at(pressure * 1.0e6, cold + 273.15);
-    if (hot_state.phase == undine::Phase::OutOfRange || cold_state.phase == undine::Phase::OutOfRange) {
+    if (hot_state.phase() == undine::Phase::OutOfRange || cold_state.phase() == undine::Phase::OutOfRange) {
         return fail("точка контура вне IF97");
     }
     QJsonObject object;
-    put_num(object, "Q_W", flow * (hot_state.enthalpy - cold_state.enthalpy));
-    put_num(object, "dh_kJ_kg", (hot_state.enthalpy - cold_state.enthalpy) / 1000.0);
+    put_num(object, "Q_W", flow * (hot_state.enthalpy() - cold_state.enthalpy()));
+    put_num(object, "dh_kJ_kg", (hot_state.enthalpy() - cold_state.enthalpy()) / 1000.0);
     return pack(object);
 }
 

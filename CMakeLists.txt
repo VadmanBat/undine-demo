@@ -52,7 +52,7 @@ target_compile_definitions(${PROJECT_NAME} PRIVATE
 if (WIN32)
     # Двойной щелчок и запуск из IDE не открывают консоль. Qt даёт WinMain,
     # который вызывает main. Команды вроде --self-check сами цепляются к консоли родителя.
-    set_target_properties(${PROJECT_NAME} PROPERTIES WIN32_EXECUTABLE TRUE)
+    set_target_properties(${PROJECT_NAME} PROPERTIES WIN32_EXECUTABLE TRUE OUTPUT_NAME undine)
     set(UNDINE_WIN_ICON "${CMAKE_CURRENT_SOURCE_DIR}/data/icons/undine.rc")
     target_sources(${PROJECT_NAME} PRIVATE "${UNDINE_WIN_ICON}")
     set_source_files_properties("${UNDINE_WIN_ICON}" PROPERTIES

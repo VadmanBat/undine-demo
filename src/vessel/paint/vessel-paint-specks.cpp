@@ -1,6 +1,5 @@
 // Created by Vadim on 07.10.2026.
 
-#include "undine/equilibrium.hpp"
 #include "undine/if97.hpp"
 #include "vessel/view/vessel-field.hpp"
 #include "vessel/view/vessel-view.hpp"

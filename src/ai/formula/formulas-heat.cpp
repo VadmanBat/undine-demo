@@ -16,7 +16,7 @@ QString alpha_from_nu(const Flow& flow, double nusselt, const char* caution) {
     QJsonObject object;
     put_flow(object, flow);
     put_num(object, "Nu", nusselt);
-    put_num(object, "alpha_W_m2K", nusselt * flow.state.thermal_conductivity / flow.diameter);
+    put_num(object, "alpha_W_m2K", nusselt * flow.state.thermalConductivity() / flow.diameter);
     if (caution != nullptr) {
         object.insert(QStringLiteral("caution"), QString::fromUtf8(caution));
     }
@@ -53,7 +53,7 @@ QString calc_mikheev(const QJsonObject& args) {
     double correction    = 1;
     double wall          = 0;
     if (pick_num(args, {"Tw_C"}, wall)) {
-        const undine::State at_wall = undine::if97::at(flow.state.pressure, wall + 273.15);
+        const undine::State at_wall = undine::if97::at(flow.state.pressure(), wall + 273.15);
         if (!(at_wall.prandtl() > 0.0)) {
             return fail("нет Pr при температуре стенки");
         }
@@ -138,14 +138,14 @@ QString churchill(const QJsonObject& args, double lead, double prandtl_factor, b
     }
     const double film_c       = 0.5 * (fluid + wall);
     const undine::State state = undine::if97::at(pressure * 1.0e6, film_c + 273.15);
-    if (!(state.density > 0.0) || !(state.viscosity > 0.0) || !(state.thermal_conductivity > 0.0)) {
+    if (!(state.density() > 0.0) || !(state.viscosity() > 0.0) || !(state.thermalConductivity() > 0.0)) {
         return fail("нет свойств плёнки");
     }
-    const double beta = beta_at(state.pressure, state.temperature);
+    const double beta = beta_at(state.pressure(), state.temperature());
     if (!(beta > 0.0)) {
         return fail("не удалось взять коэффициент расширения из IF97");
     }
-    const double kinematic = state.viscosity / state.density;
+    const double kinematic = state.viscosity() / state.density();
     const double rayleigh =
         GRAVITY * beta * std::abs(wall - fluid) * length * length * length / (kinematic * kinematic) * state.prandtl();
     const double group = std::pow(rayleigh, 1.0 / 6.0) /
@@ -154,7 +154,7 @@ QString churchill(const QJsonObject& args, double lead, double prandtl_factor, b
     QJsonObject object;
     put_num(object, "Ra", rayleigh);
     put_num(object, "Nu", nusselt);
-    put_num(object, "alpha_W_m2K", nusselt * state.thermal_conductivity / length);
+    put_num(object, "alpha_W_m2K", nusselt * state.thermalConductivity() / length);
     put_num(object, "beta_1_K", beta);
     return pack(object);
 }

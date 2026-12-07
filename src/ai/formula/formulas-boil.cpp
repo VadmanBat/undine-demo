@@ -21,14 +21,14 @@ QString calc_rohsenow(const QJsonObject& args) {
     if (!bad.isEmpty()) {
         return bad;
     }
-    const double latent  = sat.vapor.enthalpy - sat.liquid.enthalpy;
-    const double prandtl = sat.liquid.prandtl();
-    if (!(sat.surface_tension > 0.0) || !(latent > 0.0) || !(prandtl > 0.0) || !(sat.liquid.viscosity > 0.0)) {
+    const double latent  = sat.vapor().enthalpy() - sat.liquid().enthalpy();
+    const double prandtl = sat.liquid().prandtl();
+    if (!(sat.surfaceTension() > 0.0) || !(latent > 0.0) || !(prandtl > 0.0) || !(sat.liquid().viscosity() > 0.0)) {
         return fail("нет свойств насыщения для Розенау");
     }
-    const double scale = std::sqrt(GRAVITY * (sat.liquid.density - sat.vapor.density) / sat.surface_tension);
-    const double group = sat.liquid.cp * delta / (surface * latent * std::pow(prandtl, exponent));
-    const double flux  = sat.liquid.viscosity * latent * scale * std::pow(group, 3.0);
+    const double scale = std::sqrt(GRAVITY * (sat.liquid().density() - sat.vapor().density()) / sat.surfaceTension());
+    const double group = sat.liquid().cp() * delta / (surface * latent * std::pow(prandtl, exponent));
+    const double flux  = sat.liquid().viscosity() * latent * scale * std::pow(group, 3.0);
     QJsonObject object;
     put_num(object, "q_W_m2", flux);
     put_num(object, "alpha_W_m2K", flux / delta);
@@ -151,20 +151,20 @@ QString calc_saha(const QJsonObject& args) {
     if (!sat_bad.isEmpty()) {
         return sat_bad;
     }
-    if (!(bulk.viscosity > 0.0) || !(bulk.thermal_conductivity > 0.0) || !(bulk.cp > 0.0)) {
+    if (!(bulk.viscosity() > 0.0) || !(bulk.thermalConductivity() > 0.0) || !(bulk.cp() > 0.0)) {
         return fail("нет свойств жидкости");
     }
-    const double peclet = mass_flux * diameter * bulk.cp / bulk.thermal_conductivity;
+    const double peclet = mass_flux * diameter * bulk.cp() / bulk.thermalConductivity();
     const double enthalpy_drop =
-        peclet < 70000.0 ? 0.0022 * flux * diameter * bulk.cp / bulk.thermal_conductivity : flux / (0.0065 * mass_flux);
-    const double enthalpy     = sat.liquid.enthalpy - enthalpy_drop;
+        peclet < 70000.0 ? 0.0022 * flux * diameter * bulk.cp() / bulk.thermalConductivity() : flux / (0.0065 * mass_flux);
+    const double enthalpy     = sat.liquid().enthalpy() - enthalpy_drop;
     const undine::State onset = undine::if97::atPressureEnthalpy(pressure * 1.0e6, enthalpy);
     QJsonObject object;
     put_num(object, "Pe", peclet);
     put_num(object, "dh_sub_J_kg", enthalpy_drop);
     put_num(object, "h_osv_kJ_kg", enthalpy / 1000.0);
-    if (onset.phase != undine::Phase::OutOfRange) {
-        put_num(object, "T_osv_C", onset.temperature - 273.15);
+    if (onset.phase() != undine::Phase::OutOfRange) {
+        put_num(object, "T_osv_C", onset.temperature() - 273.15);
     }
     object.insert(
         QStringLiteral("note"),

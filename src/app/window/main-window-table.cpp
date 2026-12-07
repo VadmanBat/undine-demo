@@ -2,12 +2,10 @@
 
 #include "app/input/drop-combo.hpp"
 #include "app/table/guarantee.hpp"
+#include "app/table/state-value.hpp"
 #include "app/table/window-format.hpp"
 #include "app/window/main-window.hpp"
-#include "undine/constants.hpp"
-#include "undine/if97.hpp"
 
-#include <cmath>
 #include <limits>
 #include <QColor>
 #include <QComboBox>
@@ -147,34 +145,8 @@ void refresh_edges(QTableWidget* table) {
     rules->refresh();
 }
 
-// Region 3 at the critical density returns a negative cp of order 1e14.
-// The coefficients built from it are meaningless. A large positive cp just below critical is real.
-bool defined_heat(const undine::State& state) noexcept {
-    return std::isfinite(state.cp) && state.cp > 0.0;
-}
-
 double missing() noexcept {
     return std::numeric_limits<double>::quiet_NaN();
-}
-
-double latent_heat(const undine::State& state) noexcept {
-    if (state.phase == undine::Phase::OutOfRange || !std::isfinite(state.pressure) ||
-        state.pressure > undine::CRITICAL_PRESSURE) {
-        return missing();
-    }
-    const undine::Saturation curve = undine::if97::saturationAtPressure(state.pressure);
-    if (curve.liquid.phase == undine::Phase::OutOfRange || curve.vapor.phase == undine::Phase::OutOfRange) {
-        return missing();
-    }
-    return curve.latentHeat();
-}
-
-double mixture_transport(const undine::State& state, bool viscosity) noexcept {
-    const undine::Saturation curve = undine::if97::saturationAtPressure(state.pressure);
-    if (curve.liquid.phase == undine::Phase::OutOfRange || curve.vapor.phase == undine::Phase::OutOfRange) {
-        return missing();
-    }
-    return viscosity ? curve.viscosityAtEnthalpy(state.enthalpy) : curve.thermalConductivityAtEnthalpy(state.enthalpy);
 }
 
 void note_mixture(window::Shown& shown, undine::Phase phase) {
@@ -187,21 +159,21 @@ void note_mixture(window::Shown& shown, undine::Phase phase) {
 double field_of(const undine::State& state, Field field) {
     switch (field) {
         case Field::Pressure:
-            return state.pressure;
+            return state.pressure();
         case Field::Temperature:
-            return state.temperature;
+            return state.temperature();
         case Field::Quality:
-            return state.quality;
+            return state.quality();
         case Field::Tension:
-            return state.surface_tension;
+            return state.surfaceTension();
         case Field::Density:
-            return state.density;
+            return state.density();
         case Field::Volume:
             return state.specificVolume();
         case Field::Expansivity:
-            return defined_heat(state) ? state.expansivity() : missing();
+            return window::defined_heat(state) ? state.expansivity() : missing();
         case Field::KappaT: {
-            if (!defined_heat(state)) {
+            if (!window::defined_heat(state)) {
                 return missing();
             }
             const double kappa = state.isothermalCompressibility();
@@ -210,30 +182,30 @@ double field_of(const undine::State& state, Field field) {
         case Field::KappaS:
             return state.isentropicCompressibility();
         case Field::Speed:
-            return state.speed_of_sound;
+            return state.speedOfSound();
         case Field::Enthalpy:
-            return state.enthalpy;
+            return state.enthalpy();
         case Field::Latent:
-            return latent_heat(state);
+            return window::latent_heat(state);
         case Field::Energy:
             return state.internalEnergy();
         case Field::Entropy:
-            return state.entropy;
+            return state.entropy();
         case Field::Cp:
-            return defined_heat(state) ? state.cp : missing();
+            return window::defined_heat(state) ? state.cp() : missing();
         case Field::Cv:
-            return state.cv;
+            return state.cv();
         case Field::Gamma:
-            return defined_heat(state) ? state.gamma() : missing();
+            return window::defined_heat(state) ? state.gamma() : missing();
         case Field::JouleThomson:
-            return defined_heat(state) ? state.jouleThomson() : missing();
+            return window::defined_heat(state) ? state.jouleThomson() : missing();
         case Field::Viscosity:
-            return state.phase == undine::Phase::TwoPhase ? mixture_transport(state, true) : state.viscosity;
+            return state.phase() == undine::Phase::TwoPhase ? window::mixture_transport(state, true) : state.viscosity();
         case Field::Conductivity:
-            return state.phase == undine::Phase::TwoPhase ? mixture_transport(state, false)
-                                                          : state.thermal_conductivity;
+            return state.phase() == undine::Phase::TwoPhase ? window::mixture_transport(state, false)
+                                                          : state.thermalConductivity();
         case Field::Prandtl:
-            return defined_heat(state) ? state.prandtl() : missing();
+            return window::defined_heat(state) ? state.prandtl() : missing();
         case Field::Phase:
         case Field::Region:
         case Field::Count:
@@ -265,7 +237,6 @@ void MainWindow::present() {
     mark_regions();
     show_margins();
     remember_place();
-    sync_plot();
 }
 
 void MainWindow::rebuild_table() {
@@ -371,8 +342,8 @@ void MainWindow::refill() {
         refill_derivatives(0);
         return;
     }
-    const undine::State& primary   = saturation_view_ ? saturation_.liquid : state_;
-    const undine::State& secondary = saturation_.vapor;
+    const undine::State& primary   = saturation_view_ ? saturation_.liquid() : state_;
+    const undine::State& secondary = saturation_.vapor();
     int row                        = 0;
     for (int index = 0; index < LINE_COUNT; ++index) {
         const Line& line = LINES[index];
@@ -381,24 +352,24 @@ void MainWindow::refill() {
         }
         const int unit = shown_unit_[static_cast<std::size_t>(line.field)];
         if (line.field == Field::Phase) {
-            put_text(results_, row, 1, window::phase_name(primary.phase), window::phase_color(primary.phase));
+            put_text(results_, row, 1, window::phase_name(primary.phase()), window::phase_color(primary.phase()));
             if (saturation_view_) {
-                put_text(results_, row, 2, window::phase_name(secondary.phase), window::phase_color(secondary.phase));
+                put_text(results_, row, 2, window::phase_name(secondary.phase()), window::phase_color(secondary.phase()));
             }
             ++row;
             continue;
         }
         if (line.field == Field::Region) {
-            put_text(results_, row, 1, window::region_text(primary.region));
+            put_text(results_, row, 1, window::region_text(primary.region()));
             if (saturation_view_) {
-                put_text(results_, row, 2, window::region_text(secondary.region));
+                put_text(results_, row, 2, window::region_text(secondary.region()));
             }
             ++row;
             continue;
         }
         if (line.field == Field::Latent && saturation_view_) {
             const double heat         = saturation_.latentHeat();
-            const window::Shown shown = window::format_shown(line.quantity, unit, heat, saturation_.liquid);
+            const window::Shown shown = window::format_shown(line.quantity, unit, heat, saturation_.liquid());
             put_text(results_, row, 1, shown.text, {}, shown.tip);
             put_text(results_, row, 2, shown.text, {}, shown.tip);
             ++row;
@@ -407,14 +378,14 @@ void MainWindow::refill() {
         const double primary_si    = field_of(primary, line.field);
         window::Shown primary_text = window::format_shown(line.quantity, unit, primary_si, primary);
         if (line.field == Field::Viscosity || line.field == Field::Conductivity) {
-            note_mixture(primary_text, primary.phase);
+            note_mixture(primary_text, primary.phase());
         }
         put_text(results_, row, 1, primary_text.text, {}, primary_text.tip);
         if (saturation_view_) {
             const double secondary_si    = field_of(secondary, line.field);
             window::Shown secondary_text = window::format_shown(line.quantity, unit, secondary_si, secondary);
             if (line.field == Field::Viscosity || line.field == Field::Conductivity) {
-                note_mixture(secondary_text, secondary.phase);
+                note_mixture(secondary_text, secondary.phase());
             }
             put_text(results_, row, 2, secondary_text.text, {}, secondary_text.tip);
         }

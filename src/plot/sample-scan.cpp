@@ -3,7 +3,6 @@
 #include "plot/sample.hpp"
 
 #include "app/table/window-format.hpp"
-#include "undine/constants.hpp"
 #include "undine/if97.hpp"
 #include "undine/state.hpp"
 
@@ -99,14 +98,11 @@ undine::State solve(const Setup& setup, double first, double second) {
         case QueryMode::EnthalpyEntropy:
             return undine::if97::atEnthalpyEntropy(first, second);
         case QueryMode::PressureQuality:
-            return undine::if97::twoPhase(std::min(first, undine::CRITICAL_PRESSURE), clamp_quality(second));
+            return undine::if97::twoPhase(first, clamp_quality(second));
         case QueryMode::TemperatureQuality: {
-            double pressure = undine::if97::saturationPressure(first);
+            const double pressure = undine::if97::saturationPressure(first);
             if (!std::isfinite(pressure)) {
                 return {};
-            }
-            if (pressure > undine::CRITICAL_PRESSURE) {
-                pressure = undine::CRITICAL_PRESSURE;
             }
             return undine::if97::twoPhase(pressure, clamp_quality(second));
         }
@@ -226,7 +222,7 @@ SampleNode sample_at(const Scan& scan, double si) {
     const double first  = !scan.setup->pair || scan.vary_first ? si : scan.fixed_si;
     const double second = !scan.setup->pair || scan.vary_first ? scan.fixed_si : si;
     const undine::State state = solve(*scan.setup, first, second);
-    node.phase = state.phase;
+    node.phase = state.phase();
     node.y     = shown(propertyQuantity(scan.property), scan.unit, propertyOf(state, scan.property));
     return node;
 }
@@ -315,13 +311,13 @@ LinePlot sampleLine(const Setup& setup, Property property, int property_unit, bo
             const undine::Saturation saturation =
                 by_pressure ? undine::if97::saturationAtPressure(si) : undine::if97::saturationAtTemperature(si);
             const double x = shown(moving.quantity, moving.unit, si);
-            const bool alive = saturation.liquid.phase != undine::Phase::OutOfRange &&
-                               saturation.vapor.phase != undine::Phase::OutOfRange;
+            const bool alive = saturation.liquid().phase() != undine::Phase::OutOfRange &&
+                               saturation.vapor().phase() != undine::Phase::OutOfRange;
             const double y_liquid =
-                alive ? shown(propertyQuantity(property), property_unit, propertyOf(saturation.liquid, property))
+                alive ? shown(propertyQuantity(property), property_unit, propertyOf(saturation.liquid(), property))
                       : missing();
             const double y_vapor =
-                alive ? shown(propertyQuantity(property), property_unit, propertyOf(saturation.vapor, property))
+                alive ? shown(propertyQuantity(property), property_unit, propertyOf(saturation.vapor(), property))
                       : missing();
             push_sample(liquid, liquid_curves, liquid_named, QStringLiteral("Жидкость"), x, y_liquid, plot.y_min,
                         plot.y_max, plot.finite);
@@ -362,11 +358,11 @@ LinePlot sampleLine(const Setup& setup, Property property, int property_unit, bo
             const bool by_pressure = setup.mode == QueryMode::SaturationPressure;
             const undine::Saturation saturation =
                 by_pressure ? undine::if97::saturationAtPressure(current) : undine::if97::saturationAtTemperature(current);
-            if (saturation.liquid.phase != undine::Phase::OutOfRange) {
+            if (saturation.liquid().phase() != undine::Phase::OutOfRange) {
                 const double y_liquid =
-                    shown(propertyQuantity(property), property_unit, propertyOf(saturation.liquid, property));
+                    shown(propertyQuantity(property), property_unit, propertyOf(saturation.liquid(), property));
                 const double y_vapor =
-                    shown(propertyQuantity(property), property_unit, propertyOf(saturation.vapor, property));
+                    shown(propertyQuantity(property), property_unit, propertyOf(saturation.vapor(), property));
                 if (std::isfinite(y_liquid)) {
                     plot.markers.push_back({x, y_liquid, QStringLiteral("Жидкость сейчас")});
                 }

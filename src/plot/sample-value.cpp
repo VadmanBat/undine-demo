@@ -2,8 +2,7 @@
 
 #include "plot/sample.hpp"
 
-#include "undine/constants.hpp"
-#include "undine/fields.hpp"
+#include "app/table/state-value.hpp"
 #include "undine/if97.hpp"
 
 #include <cmath>
@@ -47,6 +46,10 @@ constexpr Info INFOS[] = {
     {"(∂T/∂h)_p", units::Quantity::Plain, "К/(Дж/кг)"},
     {"(∂s/∂p)_h", units::Quantity::Plain, "Дж/(кг·К·Па)"},
     {"(∂s/∂h)_p", units::Quantity::Plain, "1/К"},
+    {"(∂ρ/∂p)_u", units::Quantity::Plain, "кг/(м³·Па)"},
+    {"(∂ρ/∂u)_p", units::Quantity::Plain, "кг/(м³·(Дж/кг))"},
+    {"(∂T/∂p)_u", units::Quantity::Plain, "К/Па"},
+    {"(∂T/∂u)_p", units::Quantity::Plain, "К/(Дж/кг)"},
     {"(dT/dp)_нас", units::Quantity::Plain, "К/Па"},
     {"(dh/dp)_нас", units::Quantity::Plain, "Дж/(кг·Па)"},
     {"(dv/dp)_нас", units::Quantity::Plain, "м³/(кг·Па)"},
@@ -60,78 +63,54 @@ double missing() noexcept {
     return std::numeric_limits<double>::quiet_NaN();
 }
 
-bool defined_heat(const undine::State& state) noexcept {
-    return std::isfinite(state.cp) && state.cp > 0.0;
-}
-
-double latent_heat(const undine::State& state) {
-    if (state.phase == undine::Phase::OutOfRange || !std::isfinite(state.pressure) ||
-        state.pressure > undine::CRITICAL_PRESSURE) {
+double point_derivative(const undine::State& state, int index) {
+    if (!std::isfinite(state.density()) || !(state.density() > 0.0)) {
         return missing();
     }
-    const undine::Saturation curve = undine::if97::saturationAtPressure(state.pressure);
-    if (curve.liquid.phase == undine::Phase::OutOfRange || curve.vapor.phase == undine::Phase::OutOfRange) {
-        return missing();
-    }
-    return curve.latentHeat();
-}
-
-double mixture_transport(const undine::State& state, bool viscosity) {
-    const undine::Saturation curve = undine::if97::saturationAtPressure(state.pressure);
-    if (curve.liquid.phase == undine::Phase::OutOfRange || curve.vapor.phase == undine::Phase::OutOfRange) {
-        return missing();
-    }
-    return viscosity ? curve.viscosityAtEnthalpy(state.enthalpy) : curve.thermalConductivityAtEnthalpy(state.enthalpy);
-}
-
-bool on_saturation_branch(const undine::State& state) noexcept {
-    if (state.phase != undine::Phase::Liquid && state.phase != undine::Phase::Vapor) {
-        return false;
-    }
-    const double saturation = undine::if97::saturationTemperature(state.pressure);
-    return std::isfinite(saturation) && std::abs(state.temperature - saturation) <= 0.05;
-}
-
-double ph_derivative(const undine::State& state, int index) {
-    if (!std::isfinite(state.density) || !(state.density > 0.0)) {
-        return missing();
-    }
-    const undine::Properties value{state, undine::if97::derivativesAt(state)};
+    const undine::State value = undine::if97::derivativesAt(state);
     switch (index) {
         case 0:
-            return value.drho_dp_h;
+            return value.drho_dp_h();
         case 1:
-            return value.drho_dh_p;
+            return value.drho_dh_p();
         case 2:
             return value.dv_dp_h();
         case 3:
             return value.dv_dh_p();
         case 4:
-            return value.dT_dp_h;
+            return value.dT_dp_h();
         case 5:
-            return value.dT_dh_p;
+            return value.dT_dh_p();
         case 6:
             return value.ds_dp_h();
         case 7:
             return value.ds_dh_p();
+        case 8:
+            return value.drho_dp_u();
+        case 9:
+            return value.drho_du_p();
+        case 10:
+            return value.dT_dp_u();
+        case 11:
+            return value.dT_du_p();
         default:
             return missing();
     }
 }
 
 double saturation_derivative(const undine::State& state, int index) {
-    const bool mixture = state.phase == undine::Phase::TwoPhase;
-    if (!mixture && !on_saturation_branch(state)) {
+    const bool mixture = state.phase() == undine::Phase::TwoPhase;
+    if (!mixture && !window::on_saturation_branch(state)) {
         return missing();
     }
-    const double slope = undine::if97::saturationTemperatureSlope(state.pressure);
+    const double slope = undine::if97::saturationTemperatureSlope(state.pressure());
     if (!std::isfinite(slope)) {
         return missing();
     }
     if (index == 0) {
         return slope;
     }
-    if (state.phase != undine::Phase::Liquid && state.phase != undine::Phase::Vapor) {
+    if (state.phase() != undine::Phase::Liquid && state.phase() != undine::Phase::Vapor) {
         return missing();
     }
     switch (index) {
@@ -150,10 +129,11 @@ double saturation_derivative(const undine::State& state, int index) {
 
 double derivative_of(const undine::State& state, Property property) {
     const int index = static_cast<int>(property) - static_cast<int>(Property::DrhoDp);
-    if (index < 8) {
-        return ph_derivative(state, index);
+    const int point = static_cast<int>(Property::SatTDp) - static_cast<int>(Property::DrhoDp);
+    if (index < point) {
+        return point_derivative(state, index);
     }
-    return saturation_derivative(state, index - 8);
+    return saturation_derivative(state, index - point);
 }
 }
 
@@ -182,7 +162,7 @@ QString propertyTitle(Property property, int unit) {
 }
 
 double propertyOf(const undine::State& state, Property property) {
-    if (state.phase == undine::Phase::OutOfRange) {
+    if (state.phase() == undine::Phase::OutOfRange) {
         return missing();
     }
     if (static_cast<int>(property) >= static_cast<int>(Property::DrhoDp)) {
@@ -190,21 +170,21 @@ double propertyOf(const undine::State& state, Property property) {
     }
     switch (property) {
         case Property::Pressure:
-            return state.pressure;
+            return state.pressure();
         case Property::Temperature:
-            return state.temperature;
+            return state.temperature();
         case Property::Quality:
-            return state.quality;
+            return state.quality();
         case Property::Tension:
-            return state.surface_tension;
+            return state.surfaceTension();
         case Property::Density:
-            return state.density;
+            return state.density();
         case Property::Volume:
-            return state.density > 0.0 ? state.specificVolume() : missing();
+            return state.density() > 0.0 ? state.specificVolume() : missing();
         case Property::Expansivity:
-            return defined_heat(state) ? state.expansivity() : missing();
+            return window::defined_heat(state) ? state.expansivity() : missing();
         case Property::KappaT: {
-            if (!defined_heat(state)) {
+            if (!window::defined_heat(state)) {
                 return missing();
             }
             const double kappa = state.isothermalCompressibility();
@@ -213,29 +193,30 @@ double propertyOf(const undine::State& state, Property property) {
         case Property::KappaS:
             return state.isentropicCompressibility();
         case Property::Speed:
-            return state.speed_of_sound;
+            return state.speedOfSound();
         case Property::Enthalpy:
-            return state.enthalpy;
+            return state.enthalpy();
         case Property::Latent:
-            return latent_heat(state);
+            return window::latent_heat(state);
         case Property::Energy:
-            return state.density > 0.0 ? state.internalEnergy() : missing();
+            return state.density() > 0.0 ? state.internalEnergy() : missing();
         case Property::Entropy:
-            return state.entropy;
+            return state.entropy();
         case Property::Cp:
-            return defined_heat(state) ? state.cp : missing();
+            return window::defined_heat(state) ? state.cp() : missing();
         case Property::Cv:
-            return state.cv;
+            return state.cv();
         case Property::Gamma:
-            return defined_heat(state) ? state.gamma() : missing();
+            return window::defined_heat(state) ? state.gamma() : missing();
         case Property::JouleThomson:
-            return defined_heat(state) ? state.jouleThomson() : missing();
+            return window::defined_heat(state) ? state.jouleThomson() : missing();
         case Property::Viscosity:
-            return state.phase == undine::Phase::TwoPhase ? mixture_transport(state, true) : state.viscosity;
+            return state.phase() == undine::Phase::TwoPhase ? window::mixture_transport(state, true) : state.viscosity();
         case Property::Conductivity:
-            return state.phase == undine::Phase::TwoPhase ? mixture_transport(state, false) : state.thermal_conductivity;
+            return state.phase() == undine::Phase::TwoPhase ? window::mixture_transport(state, false)
+                                                          : state.thermalConductivity();
         case Property::Prandtl:
-            return defined_heat(state) ? state.prandtl() : missing();
+            return window::defined_heat(state) ? state.prandtl() : missing();
         case Property::Count:
         case Property::DrhoDp:
         case Property::DrhoDh:
@@ -245,6 +226,10 @@ double propertyOf(const undine::State& state, Property property) {
         case Property::DTDh:
         case Property::DsDp:
         case Property::DsDh:
+        case Property::DrhoDpU:
+        case Property::DrhoDu:
+        case Property::DTDpU:
+        case Property::DTDu:
         case Property::SatTDp:
         case Property::SatHDp:
         case Property::SatVDp:

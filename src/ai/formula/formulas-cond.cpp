@@ -18,9 +18,9 @@ QString calc_nusselt_vert(const QJsonObject& args) {
     if (!bad.isEmpty()) {
         return bad;
     }
-    const double latent = sat.vapor.enthalpy - sat.liquid.enthalpy;
-    const double group  = film.density * (film.density - sat.vapor.density) * GRAVITY * latent *
-                         std::pow(film.thermal_conductivity, 3.0) / (film.viscosity * length * delta);
+    const double latent = sat.vapor().enthalpy() - sat.liquid().enthalpy();
+    const double group  = film.density() * (film.density() - sat.vapor().density()) * GRAVITY * latent *
+                         std::pow(film.thermalConductivity(), 3.0) / (film.viscosity() * length * delta);
     const double alpha = 0.943 * std::pow(group, 0.25);
     QJsonObject object;
     put_num(object, "alpha_W_m2K", alpha);
@@ -45,9 +45,9 @@ QString calc_nusselt_horiz(const QJsonObject& args) {
     if (!bad.isEmpty()) {
         return bad;
     }
-    const double latent = sat.vapor.enthalpy - sat.liquid.enthalpy;
-    const double group  = film.density * (film.density - sat.vapor.density) * GRAVITY * latent *
-                         std::pow(film.thermal_conductivity, 3.0) / (film.viscosity * diameter * delta);
+    const double latent = sat.vapor().enthalpy() - sat.liquid().enthalpy();
+    const double group  = film.density() * (film.density() - sat.vapor().density()) * GRAVITY * latent *
+                         std::pow(film.thermalConductivity(), 3.0) / (film.viscosity() * diameter * delta);
     double alpha = 0.729 * std::pow(group, 0.25);
     double rows  = 1;
     if (pick_num(args, {"n_rows"}, rows) && rows > 1.0) {
@@ -64,13 +64,13 @@ QString calc_shah(const QJsonObject& args) {
     if (!bad.isEmpty()) {
         return bad;
     }
-    const double reduced = mix.sat.pressure / 22.064e6;
-    if (!(reduced > 0.0) || !(mix.sat.liquid.prandtl() > 0.0)) {
+    const double reduced = mix.sat.pressure() / 22.064e6;
+    if (!(reduced > 0.0) || !(mix.sat.liquid().prandtl() > 0.0)) {
         return fail("нет приведённого давления");
     }
-    const double reynolds     = mix.mass_flux * mix.diameter / mix.sat.liquid.viscosity;
-    const double liquid_alpha = 0.023 * std::pow(reynolds, 0.8) * std::pow(mix.sat.liquid.prandtl(), 0.4) *
-                                mix.sat.liquid.thermal_conductivity / mix.diameter;
+    const double reynolds     = mix.mass_flux * mix.diameter / mix.sat.liquid().viscosity();
+    const double liquid_alpha = 0.023 * std::pow(reynolds, 0.8) * std::pow(mix.sat.liquid().prandtl(), 0.4) *
+                                mix.sat.liquid().thermalConductivity() / mix.diameter;
     const double factor = std::pow(1.0 - mix.quality, 0.8) + 3.8 * std::pow(mix.quality, 0.76) *
                                                                  std::pow(1.0 - mix.quality, 0.04) /
                                                                  std::pow(reduced, 0.38);

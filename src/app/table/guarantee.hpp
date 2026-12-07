@@ -20,15 +20,15 @@ enum class Band : std::uint8_t { Ambient, Ordinary, Critical, Hot };
 // The critical triangle is Advisory Note 1: 144…527 kg/m³, p ≤ 30 MPa, 623.15…863.15 K.
 // Above 1273.15 K the industrial release does not assign an uncertainty.
 [[nodiscard]] inline Band band_of(const undine::State& state) noexcept {
-    if (state.temperature > 1273.15) {
+    if (state.temperature() > 1273.15) {
         return Band::Hot;
     }
-    if (state.pressure <= 30.0e6 && state.density > 144.0 && state.density < 527.0 && state.temperature >= 623.15 &&
-        state.temperature <= 863.15) {
+    if (state.pressure() <= 30.0e6 && state.density() > 144.0 && state.density() < 527.0 && state.temperature() >= 623.15 &&
+        state.temperature() <= 863.15) {
         return Band::Critical;
     }
-    if (state.phase == undine::Phase::Liquid && state.temperature >= 273.15 && state.temperature <= 383.15 &&
-        state.pressure >= 0.05e6 && state.pressure <= 0.2e6) {
+    if (state.phase() == undine::Phase::Liquid && state.temperature() >= 273.15 && state.temperature() <= 383.15 &&
+        state.pressure() >= 0.05e6 && state.pressure() <= 0.2e6) {
         return Band::Ambient;
     }
     return Band::Ordinary;
@@ -148,7 +148,7 @@ struct Place {
         return enthalpy_tolerance(band);
     }
     if (quantity == units::Quantity::Entropy) {
-        const double temperature = state.temperature > 1.0 ? state.temperature : 300.0;
+        const double temperature = state.temperature() > 1.0 ? state.temperature() : 300.0;
         return enthalpy_tolerance(band) / temperature;
     }
     if (quantity == units::Quantity::Quality) {
@@ -194,6 +194,9 @@ struct Place {
 
 [[nodiscard]] inline Shown format_shown(units::Quantity quantity, int unit, double si, const undine::State& state) {
     if (!std::isfinite(si)) {
+        if (std::isinf(si)) {
+            return {si > 0.0 ? QStringLiteral("∞") : QStringLiteral("−∞"), {}};
+        }
         return {QStringLiteral("—"), {}};
     }
     const detail::Band band = detail::band_of(state);

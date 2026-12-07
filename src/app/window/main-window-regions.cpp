@@ -287,8 +287,8 @@ void MainWindow::mark_regions() {
     if (regions_ == nullptr) {
         return;
     }
-    const int primary   = saturation_view_ ? saturation_.liquid.region : state_.region;
-    const int secondary = saturation_view_ ? saturation_.vapor.region : 0;
+    const int primary   = saturation_view_ ? saturation_.liquid().region() : state_.region();
+    const int secondary = saturation_view_ ? saturation_.vapor().region() : 0;
     for (int row = 0; row < regions_->rowCount(); ++row) {
         const int region = row + 1;
         const bool on =

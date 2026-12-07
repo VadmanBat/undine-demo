@@ -10,8 +10,8 @@ QString calc_hom_drop(const QJsonObject& args) {
         return bad;
     }
     const double viscosity =
-        1.0 / (mix.quality / mix.sat.vapor.viscosity + (1.0 - mix.quality) / mix.sat.liquid.viscosity);
-    const double density  = 1.0 / (mix.quality / mix.sat.vapor.density + (1.0 - mix.quality) / mix.sat.liquid.density);
+        1.0 / (mix.quality / mix.sat.vapor().viscosity() + (1.0 - mix.quality) / mix.sat.liquid().viscosity());
+    const double density  = 1.0 / (mix.quality / mix.sat.vapor().density() + (1.0 - mix.quality) / mix.sat.liquid().density());
     const double reynolds = mix.mass_flux * mix.diameter / viscosity;
     const double lambda   = phase_lambda(reynolds);
     const double per_m    = lambda * mix.mass_flux * mix.mass_flux / (2.0 * mix.diameter * density);
@@ -32,10 +32,10 @@ QString calc_lockhart(const QJsonObject& args) {
     }
     const double flux_l = mix.mass_flux * (1.0 - mix.quality);
     const double flux_v = mix.mass_flux * mix.quality;
-    const double re_l   = flux_l * mix.diameter / mix.sat.liquid.viscosity;
-    const double re_v   = flux_v * mix.diameter / mix.sat.vapor.viscosity;
-    const double drop_l = phase_lambda(re_l) * flux_l * flux_l / (2.0 * mix.diameter * mix.sat.liquid.density);
-    const double drop_v = phase_lambda(re_v) * flux_v * flux_v / (2.0 * mix.diameter * mix.sat.vapor.density);
+    const double re_l   = flux_l * mix.diameter / mix.sat.liquid().viscosity();
+    const double re_v   = flux_v * mix.diameter / mix.sat.vapor().viscosity();
+    const double drop_l = phase_lambda(re_l) * flux_l * flux_l / (2.0 * mix.diameter * mix.sat.liquid().density());
+    const double drop_v = phase_lambda(re_v) * flux_v * flux_v / (2.0 * mix.diameter * mix.sat.vapor().density());
     if (!(drop_v > 0.0)) {
         return fail("паровая составляющая перепада нулевая");
     }
@@ -55,26 +55,26 @@ QString calc_friedel(const QJsonObject& args) {
     if (!bad.isEmpty()) {
         return bad;
     }
-    const double re_liquid  = mix.mass_flux * mix.diameter / mix.sat.liquid.viscosity;
-    const double re_vapor   = mix.mass_flux * mix.diameter / mix.sat.vapor.viscosity;
+    const double re_liquid  = mix.mass_flux * mix.diameter / mix.sat.liquid().viscosity();
+    const double re_vapor   = mix.mass_flux * mix.diameter / mix.sat.vapor().viscosity();
     const double friction_l = phase_lambda(re_liquid);
     const double friction_v = phase_lambda(re_vapor);
-    const double density = 1.0 / (mix.quality / mix.sat.vapor.density + (1.0 - mix.quality) / mix.sat.liquid.density);
+    const double density = 1.0 / (mix.quality / mix.sat.vapor().density() + (1.0 - mix.quality) / mix.sat.liquid().density());
     const double energy  = (1.0 - mix.quality) * (1.0 - mix.quality) + mix.quality * mix.quality *
-                                                                          mix.sat.liquid.density * friction_v /
-                                                                          (mix.sat.vapor.density * friction_l);
+                                                                          mix.sat.liquid().density() * friction_v /
+                                                                          (mix.sat.vapor().density() * friction_l);
     const double froude          = mix.mass_flux * mix.mass_flux / (GRAVITY * mix.diameter * density * density);
-    const double weber           = mix.mass_flux * mix.mass_flux * mix.diameter / (density * mix.sat.surface_tension);
+    const double weber           = mix.mass_flux * mix.mass_flux * mix.diameter / (density * mix.sat.surfaceTension());
     const double f_factor        = std::pow(mix.quality, 0.78) * std::pow(1.0 - mix.quality, 0.224);
-    const double viscosity_ratio = mix.sat.vapor.viscosity / mix.sat.liquid.viscosity;
-    const double h_factor        = std::pow(mix.sat.liquid.density / mix.sat.vapor.density, 0.91) *
+    const double viscosity_ratio = mix.sat.vapor().viscosity() / mix.sat.liquid().viscosity();
+    const double h_factor        = std::pow(mix.sat.liquid().density() / mix.sat.vapor().density(), 0.91) *
                             std::pow(viscosity_ratio, 0.19) * std::pow(1.0 - viscosity_ratio, 0.7);
-    if (!(mix.sat.surface_tension > 0.0) || !(froude > 0.0) || !(weber > 0.0)) {
+    if (!(mix.sat.surfaceTension() > 0.0) || !(froude > 0.0) || !(weber > 0.0)) {
         return fail("нет σ для Фриделя");
     }
     const double phi = energy + 3.24 * f_factor * h_factor / (std::pow(froude, 0.045) * std::pow(weber, 0.035));
     const double liquid_only =
-        friction_l * mix.mass_flux * mix.mass_flux / (2.0 * mix.diameter * mix.sat.liquid.density);
+        friction_l * mix.mass_flux * mix.mass_flux / (2.0 * mix.diameter * mix.sat.liquid().density());
     QJsonObject object;
     put_num(object, "phi_lo2", phi);
     put_length_drop(object, args, phi * liquid_only);
@@ -89,7 +89,7 @@ QString calc_void_hom(const QJsonObject& args) {
     if (!bad.isEmpty()) {
         return bad;
     }
-    const double slip = (1.0 - mix.quality) / mix.quality * mix.sat.vapor.density / mix.sat.liquid.density;
+    const double slip = (1.0 - mix.quality) / mix.quality * mix.sat.vapor().density() / mix.sat.liquid().density();
     QJsonObject object;
     put_num(object, "alpha", 1.0 / (1.0 + slip));
     return pack(object);
@@ -115,18 +115,18 @@ QString calc_void_drift(const QJsonObject& args) {
     if (!bad.isEmpty()) {
         return bad;
     }
-    if (!(mix.sat.surface_tension > 0.0)) {
+    if (!(mix.sat.surfaceTension() > 0.0)) {
         return fail("нет поверхностного натяжения");
     }
     double distribution = 1.2;
     pick_num(args, {"C0"}, distribution);
     const double drift =
-        1.53 * std::pow(mix.sat.surface_tension * GRAVITY * (mix.sat.liquid.density - mix.sat.vapor.density) /
-                            (mix.sat.liquid.density * mix.sat.liquid.density),
+        1.53 * std::pow(mix.sat.surfaceTension() * GRAVITY * (mix.sat.liquid().density() - mix.sat.vapor().density()) /
+                            (mix.sat.liquid().density() * mix.sat.liquid().density()),
                         0.25);
-    const double vapor_flux = mix.mass_flux * mix.quality / mix.sat.vapor.density;
+    const double vapor_flux = mix.mass_flux * mix.quality / mix.sat.vapor().density();
     const double mixture =
-        mix.mass_flux * (mix.quality / mix.sat.vapor.density + (1.0 - mix.quality) / mix.sat.liquid.density);
+        mix.mass_flux * (mix.quality / mix.sat.vapor().density() + (1.0 - mix.quality) / mix.sat.liquid().density());
     const double denominator = distribution * mixture + drift;
     QJsonObject object;
     put_num(object, "alpha", vapor_flux / denominator);

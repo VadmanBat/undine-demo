@@ -11,7 +11,7 @@
 #include <vector>
 
 namespace plot {
-// Numeric rows of the property table, then the (p, h) derivatives and the saturation slopes.
+// Numeric rows of the property table, then the point derivatives and the saturation slopes.
 enum class Property : std::uint8_t {
     Pressure,
     Temperature,
@@ -42,6 +42,10 @@ enum class Property : std::uint8_t {
     DTDh,
     DsDp,
     DsDh,
+    DrhoDpU,
+    DrhoDu,
+    DTDpU,
+    DTDu,
     SatTDp,
     SatHDp,
     SatVDp,

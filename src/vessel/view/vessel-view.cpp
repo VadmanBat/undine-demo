@@ -92,8 +92,8 @@ VesselView::VesselView(QWidget* parent) : QWidget(parent) {
 }
 
 void VesselView::setState(const undine::State& state) {
-    if (state.phase == undine::Phase::TwoPhase) {
-        apply_target(from_quality(state.pressure, state.quality));
+    if (state.phase() == undine::Phase::TwoPhase) {
+        apply_target(from_quality(state.pressure(), state.quality()));
         return;
     }
     apply_target(from_single(state));
