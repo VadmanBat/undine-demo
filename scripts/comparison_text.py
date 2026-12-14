@@ -80,8 +80,9 @@ def check_claims(f: Facts) -> None:
         for lib in ("coolprop-svdsbtl", "coolprop-if97h", "freesteam", "undine-if97", "undine-cache"):
             for func in ("ph", "ps"):
                 assert f.t("undine-spline", func, n) < f.t(lib, func, n), (lib, func, n)
-    assert f.t("freesteam", "ph", "R1") < f.t("undine-if97", "ph", "R1")
-    assert f.t("freesteam", "ph", "R3") < f.t("undine-if97", "ph", "R3")
+    assert f.t("undine-if97", "ph", "R1") < f.t("freesteam", "ph", "R1")
+    # область 3 на (p,h): с ea6cca8 медианы undine и freesteam близки (разница в пределах разброса раундов)
+    assert abs(f.t("undine-if97", "ph", "R3") / f.t("freesteam", "ph", "R3") - 1.0) < 0.10
     for n in NOR5:
         assert f.t("undine-if97", "ps", n) < f.t("freesteam", "ps", n)
         assert f.t("undine-if97", "ph", n) < f.t("coolprop-if97h", "ph", n)
@@ -117,7 +118,7 @@ def intro(f: Facts) -> str:
                 f"{points} точек на набор, виртуальная машина с фоновой нагрузкой (loadavg {load}). Абсолютные наносекунды "
                 f"зависят от железа; отношения устойчивее. Точность считается против независимого эталона: IF97 (R7-97) в "
                 f"четверной точности, написанного отдельно от undine и сверенного с таблицами R7-97. Цифры — для версии "
-                f"{m['undine_version']}, где смесь на сплайне уже ускорена, а линия насыщения на сплайне — нет.")
+                f"{m['undine_version']}, где смесь на сплайне и обратные $(p,h)$, $(p,s)$ чистого IF97 уже ускорены, а линия насыщения на сплайне — нет.")
     return (f"A side-by-side measurement of undine **{m['undine_version']}** (not released; code of commit "
             f"`{m['undine_commit'][:7]}`, based on 1.0.0) against CoolProp 8.1.0 and freesteam (`fff3a7d`) was taken on {date_en} (MSK). "
             f"Every library is built the same way ({m['compiler']}; flags {m['flags']}); time is the median of {m['rounds']} "
@@ -125,7 +126,7 @@ def intro(f: Facts) -> str:
             f"(loadavg {load}). Absolute nanoseconds depend on the hardware; ratios travel better. Accuracy is measured "
             f"against an independent reference: IF97 (R7-97) in quadruple precision, written separately from undine and "
             f"checked against the R7-97 verification tables. The figures are for version {m['undine_version']}, where the "
-            f"spline on the mixture is already sped up and the spline on the saturation line is not.")
+            f"spline on the mixture and the pure-IF97 inverses $(p,h)$, $(p,s)$ are already sped up and the spline on the saturation line is not.")
 
 
 def bullets(f: Facts) -> list[str]:
@@ -133,8 +134,8 @@ def bullets(f: Facts) -> list[str]:
     b = f.ratios("undine-if97", "freesteam", ["pT"])
     c = f.ratios("undine-if97", "coolprop-if97h", ["ph", "ps"])
     d = f.ratios("undine-if97", "freesteam", ["ps"])
-    fs = (f"{f.ns(f.t('freesteam', 'ph', 'R1'))} vs {f.ns(f.t('undine-if97', 'ph', 'R1'))}",
-          f"{f.ns(f.t('freesteam', 'ph', 'R3'))} vs {f.ns(f.t('undine-if97', 'ph', 'R3'))}")
+    fs = (f"{f.ns(f.t('undine-if97', 'ph', 'R1'))} vs {f.ns(f.t('freesteam', 'ph', 'R1'))}",
+          f"{f.ns(f.t('undine-if97', 'ph', 'R3'))} vs {f.ns(f.t('freesteam', 'ph', 'R3'))}")
     phsp = [f.times("undine-spline", ["ph"]), f.times("undine-spline", ["ps"])]
     sv = [f.ratios("undine-spline", "coolprop-svdsbtl", ["ph"]), f.ratios("undine-spline", "coolprop-svdsbtl", ["ps"])]
     t_ph = f.err("undine-if97", "ph", "T", "max")
@@ -151,8 +152,8 @@ def bullets(f: Facts) -> list[str]:
         return [
             f"- Чистый IF97 $(p,T)$ в undine в {a} раза быстрее CoolProp IF97.h и в {b} раза быстрее freesteam.",
             f"- Обратные $(p,h)$ и $(p,s)$ чистого IF97 undine в {c} раза быстрее IF97.h (самый дешёвый вызов публичного "
-            f"API: одно обратное решение). freesteam на $(p,h)$ быстрее: {fs[0]} нс в жидкости и {fs[1]} нс в области 3; на "
-            f"$(p,s)$ undine в {d} раза быстрее.",
+            f"API: одно обратное решение). На $(p,h)$ в области 3 медианы undine и freesteam близки: {fs[1]} нс; в жидкости undine быстрее: "
+            f"{fs[0]} нс; на $(p,s)$ undine в {d} раза быстрее freesteam.",
             f"- Сплайн undine — самый быстрый путь $(p,h)$ и $(p,s)$ из измеренных: {phsp[0]} и {phsp[1]} нс, в {sv[0]} и "
             f"{sv[1]} раза быстрее CoolProp `SVDSBTL&IF97`.",
             f"- Точность $T(p,h)$ против эталона: чистый IF97 undine — медиана {t_med}, максимум {t_ph}; CoolProp IF97.h и "
@@ -166,8 +167,8 @@ def bullets(f: Facts) -> list[str]:
     return [
         f"- Pure IF97 $(p,T)$ in undine is {a}× faster than CoolProp IF97.h and {b}× faster than freesteam.",
         f"- Pure IF97 inverse $(p,h)$ and $(p,s)$ in undine are {c}× faster than IF97.h (its cheapest public-API call: one "
-        f"inverse solve). freesteam is faster on $(p,h)$: {fs[0]} ns in the liquid and {fs[1]} ns in region 3; on $(p,s)$ "
-        f"undine is {d}× faster.",
+        f"inverse solve). On $(p,h)$ in region 3 the medians of undine and freesteam are close: {fs[1]} ns; in the liquid undine is faster: "
+        f"{fs[0]} ns; on $(p,s)$ undine is {d}× faster than freesteam.",
         f"- The undine spline is the fastest $(p,h)$ and $(p,s)$ path measured: {phsp[0]} and {phsp[1]} ns, {sv[0]}× and "
         f"{sv[1]}× faster than CoolProp `SVDSBTL&IF97`.",
         f"- Accuracy of $T(p,h)$ against the reference: pure IF97 in undine has median {t_med}, maximum {t_ph}; CoolProp "
