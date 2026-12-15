@@ -18,6 +18,7 @@ TABLE_ROWS = [
     ("(p,h)", "mixture", "ph", "MIX"),
     ("(p,s)", "liquid", "ps", "R1"),
     ("T_s(p)", "", "tsat", "SATP"),
+    ("sat", "", "sat", "SATP"),
 ]
 TABLE_LIBS = ["undine-if97", "undine-cache", "undine-spline", "coolprop-if97h", "coolprop-svdsbtl", "freesteam"]
 MONTHS_RU = ["января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября",
@@ -81,7 +82,7 @@ def check_claims(f: Facts) -> None:
             for func in ("ph", "ps"):
                 assert f.t("undine-spline", func, n) < f.t(lib, func, n), (lib, func, n)
     assert f.t("undine-if97", "ph", "R1") < f.t("freesteam", "ph", "R1")
-    # область 3 на (p,h): с ea6cca8 медианы undine и freesteam близки (разница в пределах разброса раундов)
+    # область 3 на (p,h): в 1.1.0 медианы undine и freesteam близки (разница в пределах разброса раундов)
     assert abs(f.t("undine-if97", "ph", "R3") / f.t("freesteam", "ph", "R3") - 1.0) < 0.10
     for n in NOR5:
         assert f.t("undine-if97", "ps", n) < f.t("freesteam", "ps", n)
@@ -97,7 +98,10 @@ def table(f: Facts) -> str:
     lines = ["| " + " | ".join(head) + " |", "|" + "|".join(["---"] + ["---:"] * (len(head) - 1)) + "|"]
     for label, name, func, st in TABLE_ROWS:
         shown = ROW_NAMES_RU[name] if f.ru else name
-        title = f"${label}$ {shown}".strip() if label != "T_s(p)" else "$T_s(p)$"
+        if label == "sat":
+            title = "насыщение: $T_s, h', h'', \\rho'$" if f.ru else "saturation: $T_s, h', h'', \\rho'$"
+        else:
+            title = f"${label}$ {shown}".strip() if label != "T_s(p)" else "$T_s(p)$"
         cells = [f.ns(f.t(lib, func, st)) for lib in TABLE_LIBS]
         lines.append("| " + " | ".join([title, *cells]) + " |")
     assert all(line.count("|") == lines[0].count("|") for line in lines), "число столбцов таблицы расходится"
@@ -112,21 +116,21 @@ def intro(f: Facts) -> str:
     date_ru = f"{int(d)} {MONTHS_RU[int(mo) - 1]} {y}"
     date_en = f"{int(d)} {MONTHS_EN[int(mo) - 1]} {y}"
     if f.ru:
-        return (f"Сравнение undine **{m['undine_version']}** (не выпущена, код коммита `{m['undine_commit'][:7]}` на основе 1.0.0) с "
+        return (f"Сравнение undine **{m['undine_version']}** (релиз, код коммита `{m['undine_commit'][:7]}` на основе 1.0.0) с "
                 f"CoolProp 8.1.0 и freesteam (`fff3a7d`) сделано {date_ru} (МСК). Все библиотеки собраны одинаково "
                 f"({m['compiler']}; флаги {m['flags']}); время — медиана {m['rounds']} раундов, раунды чередуют библиотеки, "
                 f"{points} точек на набор, виртуальная машина с фоновой нагрузкой (loadavg {load}). Абсолютные наносекунды "
                 f"зависят от железа; отношения устойчивее. Точность считается против независимого эталона: IF97 (R7-97) в "
                 f"четверной точности, написанного отдельно от undine и сверенного с таблицами R7-97. Цифры — для версии "
-                f"{m['undine_version']}, где смесь на сплайне и обратные $(p,h)$, $(p,s)$ чистого IF97 уже ускорены, а линия насыщения на сплайне — нет.")
-    return (f"A side-by-side measurement of undine **{m['undine_version']}** (not released; code of commit "
+                f"{m['undine_version']}, где смесь на сплайне, обратные $(p,h)$, $(p,s)$ чистого IF97 и $T_s(p)$ без пары (`saturationTemperature`) ускорены, а полная пара насыщения на сплайне — нет.")
+    return (f"A side-by-side measurement of undine **{m['undine_version']}** (release; code of commit "
             f"`{m['undine_commit'][:7]}`, based on 1.0.0) against CoolProp 8.1.0 and freesteam (`fff3a7d`) was taken on {date_en} (MSK). "
             f"Every library is built the same way ({m['compiler']}; flags {m['flags']}); time is the median of {m['rounds']} "
             f"rounds that interleave the libraries, {points} points per set, on a virtual machine with background load "
             f"(loadavg {load}). Absolute nanoseconds depend on the hardware; ratios travel better. Accuracy is measured "
             f"against an independent reference: IF97 (R7-97) in quadruple precision, written separately from undine and "
             f"checked against the R7-97 verification tables. The figures are for version {m['undine_version']}, where the "
-            f"spline on the mixture and the pure-IF97 inverses $(p,h)$, $(p,s)$ are already sped up and the spline on the saturation line is not.")
+            f"spline on the mixture, the pure-IF97 inverses $(p,h)$, $(p,s)$ and $T_s(p)$ alone (`saturationTemperature`) are sped up and the spline on the full saturation pair is not.")
 
 
 def bullets(f: Facts) -> list[str]:
@@ -147,7 +151,9 @@ def bullets(f: Facts) -> list[str]:
     n_all = f.ns(f.count("coolprop-bicubic", "pT", "rho"))
     mix = [f.ns(f.t("undine-spline", "mixpx", "MIX")), f.ns(f.t("undine-cache", "mixpx", "MIX")),
            f.ns(f.t("undine-spline", "sat", "SATP")), f.ns(f.t("undine-cache", "sat", "SATP"))]
-    ts = [f.ns(f.t("undine-if97", "tsat", "SATP")), f.ns(f.t("coolprop-if97h", "tsat", "SATP"))]
+    ts = [f.ns(f.t("undine-if97", "tsat", "SATP")), f.ns(f.t("coolprop-if97h", "tsat", "SATP")),
+          f.ns(f.t("undine-spline", "tsat", "SATP")), f.ns(f.t("undine-cache", "tsat", "SATP")),
+          f.ns(f.t("freesteam", "tsat", "SATP"))]
     if f.ru:
         return [
             f"- Чистый IF97 $(p,T)$ в undine в {a} раза быстрее CoolProp IF97.h и в {b} раза быстрее freesteam.",
@@ -161,8 +167,9 @@ def bullets(f: Facts) -> list[str]:
             f"- CoolProp `BICUBIC&HEOS` с таблицами по умолчанию молча даёт грубые ошибки: плотность $(p,T)$ отличается от "
             f"эталона больше чем на $10^{{-3}}$ у {n_rho} из {n_all} точек (больше 50 % — у {n_half}); $T(p,s)$ в жидкости "
             f"отличается больше чем на 50 % у {n_ps} точек.",
-            f"- Слабое место 1.1.0 — линия насыщения на сплайне: {mix[2]} нс против {mix[3]} нс у кэша; смесь по $(p,x)$ на "
-            f"сплайне — {mix[0]} нс против {mix[1]} нс у кэша. $T_s(p)$ у чистого IF97 — {ts[0]} нс против {ts[1]} нс у IF97.h.",
+            f"- Слабое место 1.1.0 — полная пара насыщения на сплайне: {mix[2]} нс против {mix[3]} нс у кэша; смесь по $(p,x)$ на "
+            f"сплайне — {mix[0]} нс против {mix[1]} нс у кэша. $T_s(p)$ без пары (`saturationTemperature`): чистый IF97 — {ts[0]} нс, "
+            f"сплайн — {ts[2]} нс, кэш — {ts[3]} нс; IF97.h — {ts[1]} нс, freesteam — {ts[4]} нс.",
         ]
     return [
         f"- Pure IF97 $(p,T)$ in undine is {a}× faster than CoolProp IF97.h and {b}× faster than freesteam.",
@@ -176,9 +183,9 @@ def bullets(f: Facts) -> list[str]:
         f"- CoolProp `BICUBIC&HEOS` with default tables silently returns gross errors: $(p,T)$ density differs from the "
         f"reference by more than $10^{{-3}}$ at {n_rho} of {n_all} points (more than 50 % at {n_half}); liquid $T(p,s)$ is "
         f"off by more than 50 % at {n_ps} points.",
-        f"- The weak spot in 1.1.0 is the spline on the saturation line: {mix[2]} ns against {mix[3]} ns for the cache; the "
-        f"$(p,x)$ mixture on the spline takes {mix[0]} ns against {mix[1]} ns for the cache. Pure-IF97 $T_s(p)$ takes {ts[0]} ns "
-        f"versus {ts[1]} ns in IF97.h.",
+        f"- The weak spot in 1.1.0 is the spline on the full saturation pair: {mix[2]} ns against {mix[3]} ns for the cache; the "
+        f"$(p,x)$ mixture on the spline takes {mix[0]} ns against {mix[1]} ns for the cache. $T_s(p)$ alone "
+        f"(`saturationTemperature`): pure IF97 {ts[0]} ns, spline {ts[2]} ns, cache {ts[3]} ns; IF97.h {ts[1]} ns, freesteam {ts[4]} ns.",
     ]
 
 

@@ -35,6 +35,7 @@ SPEED_ROWS = [
     ("(p,h) VVER", "ph", "VVER"),
     ("(p,h) mixture", "ph", "MIX"),
     ("T_s(p)", "tsat", "SATP"),
+    ("sat pair", "sat", "SATP"),
 ]
 LIBS = {
     "undine IF97": "undine-if97",

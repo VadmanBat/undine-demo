@@ -37,6 +37,12 @@ if (NOT TARGET undine::undine)
     add_subdirectory("${UNDINE_ROOT}" "${CMAKE_CURRENT_BINARY_DIR}/undine_build")
 endif ()
 
+set(UNDINE_MIN_VERSION "1.1.0")
+file(STRINGS "${UNDINE_ROOT}/CMakeLists.txt" _undine_project REGEX "^project\\(undine VERSION [0-9.]+")
+if (_undine_project MATCHES "VERSION ([0-9.]+)" AND CMAKE_MATCH_1 VERSION_LESS UNDINE_MIN_VERSION)
+    message(WARNING "Нужен undine ${UNDINE_MIN_VERSION} или новее, найден ${CMAKE_MATCH_1} (${UNDINE_ROOT})")
+endif ()
+
 include(cmake/sources.cmake)
 add_executable(${PROJECT_NAME} ${UNDINE_DEMO_SOURCES})
 
